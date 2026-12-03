@@ -1,0 +1,28 @@
+# Session Handoff
+
+**Generated:** {timestamp}
+**Branch:** {branch}
+
+## Current Objective
+<!-- Fill in: 1-2 sentences describing the exact goal of this session. -->
+
+## Active Blockers
+<!-- Fill in: Any failing tests, missing credentials, or unresolved decisions. Write "None" if unblocked. -->
+
+## Exact Next Action
+<!-- Fill in: The single concrete next command or edit to resume immediately. -->
+
+## Recent Commits
+```text
+{recent_commits}
+```
+
+## Working Tree Status
+```text
+{git_status}
+```
+
+## Diff Summary
+```text
+{diff_stat}
+```
