@@ -1,45 +1,59 @@
 ---
 name: specra-ship
-description: Use when implementing features, fixing bugs, or making multi-file code changes; do not use for pure Q&A, conceptual explanations, or read-only codebase exploration.
+description: Use when implementing features, fixing bugs, refactoring, or modifying code across one or more files; do not use for pure conceptual Q&A, read-only code explanations, or formatting-only questions.
 ---
 
 # Specra-Ship
 
-Ship verified, scoped changes with zero blind edits, zero scope drift, and zero leaked secrets or debug leftovers.
+Ship verified, scoped code changes with zero blind edits, zero scope drift, and zero leaked secrets or debug leftovers.
 
-> **Path Resolution:** Resolve `<skill_dir>` as the directory containing this `SKILL.md` file. Never assume `./scripts/` exists in the target project root.
+## Trigger vs. Non-Trigger
 
-## When to Use
+| Activate `specra-ship` | Stay Silent (Do NOT Activate) |
+| --- | --- |
+| Implementing a new feature or endpoint | Answering conceptual or architecture Q&A |
+| Fixing a bug or regression in source code | Reading or explaining existing code without edits |
+| Refactoring or updating config/scripts | Simple formatting or typo questions in chat |
+| Multi-file edits or interface changes | Running read-only git status or log lookups |
 
-- **Use:** Feature implementation, bug fixes, refactors, or any multi-file change.
-- **Skip:** Pure Q&A, documentation lookups, or read-only exploration.
+## Skill-Relative Path Resolution
 
-## The 4-Step Loop
+Resolve `<skill_dir>` as the directory containing this `SKILL.md` file. **Never** assume `./scripts/` exists in the user's project root.
 
-### 1. Complexity Gate
-- **Trivial (<20 lines, single file, zero architectural risk):** Skip `PLAN.md`, inspect the target file, make the minimal edit, and run relevant tests + `--pre-ship`.
-- **Non-trivial (features, bugfixes, multi-file or interface changes):** Execute Steps 2–4 in full.
+- **macOS / Linux (`bash` / `zsh`):**
+  ```bash
+  SKILL_DIR="/path/to/skills/specra-ship"
+  python3 "$SKILL_DIR/scripts/audit_workflow.py" --plan PLAN.md
+  ```
+- **Windows (`PowerShell`):**
+  ```powershell
+  $SkillDir = "C:\path\to\skills\specra-ship"
+  python "$SkillDir\scripts\audit_workflow.py" --plan PLAN.md
+  ```
 
-### 2. Minimal Plan
-1. **Inspect target files first.** Blind edits to unread files are forbidden.
-2. Draft `PLAN.md` in the project root using [templates/plan-template.md](templates/plan-template.md) with these exact sections:
-   - `Objective`
-   - `Target Files`
-   - `Tasks`
-   - `Verification`
-   - `Acceptance Criteria`
-3. Validate the plan before writing code:
+## Step 1: Complexity Gate
+
+- **Trivial Change (Fast Path):** Single-file, localized edit under 20 lines with zero interface, schema, or architectural risk (e.g., fixing a typo in a log message, adjusting a constant). Skip `PLAN.md`, inspect the target file first, apply the minimal edit, run relevant tests, and run `--pre-ship`.
+- **Standard / Complex Change (Full Loop):** Any feature, bugfix, multi-file edit, new test file, or public API change. You **must** execute Steps 2–4 in full.
+
+## Step 2: Minimal Plan & Validation
+
+1. **Inspect target files first.** Blind edits to unread files are strictly forbidden.
+2. Draft `PLAN.md` in the project root from [templates/plan-template.md](templates/plan-template.md) with all five required sections: `Objective`, `Target Files`, `Tasks`, `Verification`, and `Acceptance Criteria`.
+3. Validate `PLAN.md` before writing implementation code:
    ```bash
    python <skill_dir>/scripts/audit_workflow.py --plan PLAN.md
    ```
-   Fix any missing sections or placeholder markers (`TODO`, `TBD`, `FIXME`, `...`) until the command exits `0`.
+   - **If exit code is `1`:** Read the line-level diagnostics (missing sections or placeholders such as `TODO`, `TBD`, `FIXME`, `implement logic here`, `...`), fix `PLAN.md`, and re-run `--plan` until it exits `0`.
 
-### 3. Test-First Execution
-1. Write or update automated tests covering the planned behavior and edge cases.
-2. Implement the minimal code change to satisfy the tests.
-3. Run the test suite and verify all targeted tests pass. Never claim tests pass without executing them after your final edit.
+## Step 3: Test-First Execution
 
-### 4. Scope & Pre-Ship Gate
+1. Write or update automated tests covering the intended behavior and edge cases.
+2. Implement the minimal code change required to satisfy the tests.
+3. Execute the test suite after your final edit and observe all targeted tests passing. Never claim tests pass from memory or prior runs.
+
+## Step 4: Scope & Pre-Ship Gate
+
 Run both deterministic gates before concluding:
 
 ```bash
@@ -47,6 +61,26 @@ python <skill_dir>/scripts/audit_workflow.py --scope-check --plan PLAN.md
 python <skill_dir>/scripts/audit_workflow.py --pre-ship
 ```
 
-- **Scope drift:** Revert unintended edits or update `PLAN.md` explicitly if scope legitimately expanded. Use `--allow-tests` if new test files were added outside `Target Files`.
-- **Pre-ship secrets:** Remove any flagged secret immediately. For intentional test fixtures or regex definitions, add `audit: allow-secret` in a `#` or `//` comment on that line.
-- **Debug markers:** Remove `debugger`, `TODO`, `FIXME`, `XXX`, `HACK`, and production `print(` / `console.log(` calls. Pass `--strict` to fail on any debug warning.
+Optional flags when appropriate:
+- `--allow-tests`: Permits newly added test files during `--scope-check` even if omitted from `Target Files`.
+- `--strict`: Causes `--pre-ship` to exit `1` on any debug warning (`TODO`, `FIXME`, `XXX`, `HACK`, `debugger`, or production `print(` / `console.log(`).
+
+### Mandatory Failure-Recovery Loops (Exit Code `1`)
+
+1. **Scope Drift (`--scope-check` exits `1`):**
+   - Inspect every unlisted file reported in stderr.
+   - Either revert the unintended modification (`git checkout -- <file>`) or, if the change is genuinely required, add the file to `Target Files` in `PLAN.md` with justification and re-run `--scope-check` until it exits `0`.
+2. **Secret Detected (`--pre-ship` exits `1`):**
+   - Remove the real credential or token immediately and rotate it if already committed.
+   - If the flagged line is an intentional test fixture or regex pattern, append `audit: allow-secret` inside a `#` or `//` comment on that exact line and re-run `--pre-ship` until it exits `0`.
+3. **Debug Marker Warning (`--pre-ship --strict` exits `1`):**
+   - Remove leftover `debugger`, `TODO`, `FIXME`, `XXX`, `HACK`, and production `print(` / `console.log(` statements, then re-run `--pre-ship --strict` until it exits `0`.
+
+## Anti-Rationalization Rules
+
+| Excuse | Required Behavior |
+| --- | --- |
+| "This change is small enough to skip tests." | Only <20-line single-file trivial edits skip `PLAN.md`; tests and `--pre-ship` still run. |
+| "I already visually checked the diff." | Visual inspection is not a gate. Execute `--scope-check` and `--pre-ship`. |
+| "I'll clean up debug logs later." | Remove debug markers before concluding; never ship them to the user. |
+| "The script failed only because of a test fixture." | Add `audit: allow-secret` explicitly on the fixture line and re-run to verify exit `0`. |

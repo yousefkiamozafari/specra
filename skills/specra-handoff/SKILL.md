@@ -1,33 +1,61 @@
 ---
 name: specra-handoff
-description: Use when a session grows long, context is nearly full, or work pauses mid-task and must resume cleanly in a fresh session.
+description: Use when a session grows long, context approaches capacity, or work pauses mid-task and must resume cleanly; do not use for short single-turn Q&A or completed tasks with no pending state.
 ---
 
 # Specra-Handoff
 
-Create a concise, verifiable `HANDOFF.md` snapshot so the next session resumes without losing state or re-discovering context.
+Capture a deterministic, verifiable `HANDOFF.md` snapshot so the next session or teammate resumes immediately without re-discovering context or guessing state.
 
-> **Path Resolution:** Resolve `<skill_dir>` as the directory containing this `SKILL.md` file. Never assume `./scripts/` exists in the target project root.
+## Trigger vs. Non-Trigger
 
-## When to Use
+| Activate `specra-handoff` | Stay Silent (Do NOT Activate) |
+| --- | --- |
+| Long multi-turn session nearing context limits | Short, single-turn Q&A or quick lookups |
+| Pausing mid-plan or mid-implementation | Task is 100% finished with clean git state |
+| Switching branches, machines, or handing off to another agent | Read-only codebase exploration with no pending work |
+| Blocked on external credentials, CI, or user decision | Routine status reply mid-step |
 
-- Context window is filling up during an active multi-step task.
-- Switching branches, machines, or pausing work mid-implementation.
-- Handing an in-progress task to another agent or teammate.
+## Skill-Relative Path Resolution
 
-## Workflow
+Resolve `<skill_dir>` as the directory containing this `SKILL.md` file. **Never** assume `./scripts/` exists in the user's project root.
 
-1. **Generate the git snapshot:**
-   ```bash
-   python <skill_dir>/scripts/generate_handoff.py --output HANDOFF.md
-   ```
-   Use `--dry-run` to preview the output without writing a file. The script uses [templates/handoff-template.md](templates/handoff-template.md) and falls back cleanly if run outside a git repository.
+- **macOS / Linux (`bash` / `zsh`):**
+  ```bash
+  SKILL_DIR="/path/to/skills/specra-handoff"
+  python3 "$SKILL_DIR/scripts/generate_handoff.py" --output HANDOFF.md
+  ```
+- **Windows (`PowerShell`):**
+  ```powershell
+  $SkillDir = "C:\path\to\skills\specra-handoff"
+  python "$SkillDir\scripts\generate_handoff.py" --output HANDOFF.md
+  ```
 
-2. **Fill in the decision fields in `HANDOFF.md`:**
-   - **Current Objective:** 1–2 sentences stating the exact goal.
-   - **Active Blockers:** Failing checks, missing inputs, or open decisions (or `None`).
-   - **Exact Next Action:** The single concrete command or file edit to execute first on resume.
+## The 2-Step Handoff Workflow
 
-3. **Verify factual accuracy:**
-   - Only list test results, file paths, and errors directly observed in this session.
-   - Never fabricate passing checks or unverified state.
+### Step 1: Generate the Deterministic Snapshot
+Run the snapshot generator (use `--dry-run` first if you want to preview stdout before writing):
+
+```bash
+python <skill_dir>/scripts/generate_handoff.py --output HANDOFF.md
+```
+
+The script renders [templates/handoff-template.md](templates/handoff-template.md) with live `git` branch, last 5 commits, `git status --short`, and `git diff --stat`. Outside a git repository, it falls back cleanly to `"Not a git repository"`.
+
+- **If exit code is `1`:** Inspect stderr for invalid `--output` path or permission errors, resolve the path issue, and re-run until exit code `0`.
+
+### Step 2: Complete Decision Fields With Strict Honesty
+Open `HANDOFF.md` and replace the placeholder comments in these four sections:
+
+1. **`Current Objective`:** 1–2 sentences stating the exact task goal and scope.
+2. **`Verified State`:** Only file paths, test counts, and command outputs directly observed in this session. Clearly separate **verified facts** from **unverified assumptions** or untested edits.
+3. **`Active Blockers`:** Exact failing command, missing secret/permission, or open design decision (or `None` if unblocked).
+4. **`Exact Next Action`:** The single concrete command or file edit to execute first when resuming.
+
+## Anti-Rationalization Rules
+
+| Excuse | Required Behavior |
+| --- | --- |
+| "I can summarize the git state from memory." | Always run `generate_handoff.py`; never guess branch names, commits, or diff stats. |
+| "Tests should pass on the next run." | Never write "tests pass" unless observed after the final edit; mark untested work as unverified. |
+| "I'll just leave a short chat message instead." | Write `HANDOFF.md` (or `--dry-run` output if read-only) so state persists across sessions. |
