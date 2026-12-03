@@ -180,6 +180,127 @@ class TestPreShip(unittest.TestCase):
             self.assertEqual(res.returncode, 1)
             self.assertIn("git", (res.stdout + res.stderr).lower())
 
+    def test_pre_ship_shannon_entropy_detects_high_entropy_secret_and_respects_allowlist(self) -> None:
+        high_ent = "aB9$kL2mP8qR5tV1xZ4wN7yC0jF3hG6dS"
+        diff = (
+            "diff --git a/src/config.py b/src/config.py\n"
+            "+++ b/src/config.py\n"
+            f'+service_secret = "{high_ent}"\n'
+        )
+        diff_allowed = (
+            "diff --git a/src/config.py b/src/config.py\n"
+            "+++ b/src/config.py\n"
+            f'+service_secret = "{high_ent}"  # audit: allow-secret\n'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            f1 = Path(tmp) / "s.diff"
+            f1.write_text(diff, encoding="utf-8")
+            res1 = run_audit("--pre-ship", "--diff-file", str(f1))
+            self.assertEqual(res1.returncode, 1)
+            self.assertIn("High-entropy", res1.stdout + res1.stderr)
+
+            f2 = Path(tmp) / "ok.diff"
+            f2.write_text(diff_allowed, encoding="utf-8")
+            res2 = run_audit("--pre-ship", "--diff-file", str(f2))
+            self.assertEqual(res2.returncode, 0, res2.stdout + res2.stderr)
+
+    def test_pre_ship_blocks_env_file_but_allows_env_example(self) -> None:
+        diff_env = (
+            "diff --git a/.env b/.env\n"
+            "+++ b/.env\n"
+            "+PORT=8080\n"
+        )
+        diff_example = (
+            "diff --git a/.env.example b/.env.example\n"
+            "+++ b/.env.example\n"
+            "+PORT=8080\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            f1 = Path(tmp) / "env.diff"
+            f1.write_text(diff_env, encoding="utf-8")
+            res1 = run_audit("--pre-ship", "--diff-file", str(f1))
+            self.assertEqual(res1.returncode, 1)
+            self.assertIn(".env", res1.stdout + res1.stderr)
+
+            f2 = Path(tmp) / "ex.diff"
+            f2.write_text(diff_example, encoding="utf-8")
+            res2 = run_audit("--pre-ship", "--diff-file", str(f2))
+            self.assertEqual(res2.returncode, 0, res2.stdout + res2.stderr)
+
+
+class TestV12ScopeAndUnifiedMode(unittest.TestCase):
+    def test_scope_check_supports_globs_directory_prefixes_and_windows_slashes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = Path(tmp) / "PLAN.md"
+            plan.write_text(
+                "## Objective\nUpdate auth.\n\n"
+                "## Target Files\n- `src/auth/*.py`\n- `tests/`\n\n"
+                "## Tasks\n- [ ] Update\n\n"
+                "## Verification\nTest\n\n"
+                "## Acceptance Criteria\nPass\n",
+                encoding="utf-8",
+            )
+            res = run_audit(
+                "--scope-check",
+                "--plan",
+                str(plan),
+                "--changed-files",
+                r"src\auth\jwt.py,tests\unit\test_jwt.py",
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_scope_check_detects_untracked_files_in_git_repo(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, capture_output=True)
+            (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "app.py"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+
+            (repo / "PLAN.md").write_text(
+                "## Objective\nUpdate app.\n\n"
+                "## Target Files\n- `app.py`\n\n"
+                "## Tasks\n- [ ] Edit\n\n"
+                "## Verification\nTest\n\n"
+                "## Acceptance Criteria\nDone\n",
+                encoding="utf-8",
+            )
+            (repo / "sneaky_new.py").write_text("z = 9\n", encoding="utf-8")
+            res = run_audit("--scope-check", "--plan", "PLAN.md", cwd=repo)
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("sneaky_new.py", res.stdout + res.stderr)
+
+    def test_all_mode_and_json_format(self) -> None:
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, capture_output=True)
+            (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "app.py"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+
+            (repo / "PLAN.md").write_text(
+                "## Objective\nUpdate app.\n\n"
+                "## Target Files\n- `app.py`\n\n"
+                "## Tasks\n- [ ] Edit\n\n"
+                "## Verification\nTest\n\n"
+                "## Acceptance Criteria\nDone\n",
+                encoding="utf-8",
+            )
+            (repo / "app.py").write_text("x = 2\n", encoding="utf-8")
+            res = run_audit("--all", "--plan", "PLAN.md", "--format", "json", cwd=repo)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            payload = json.loads(res.stdout)
+            self.assertEqual(payload["status"], "pass")
+            self.assertIn("plan", payload["checks"])
+            self.assertIn("scope_check", payload["checks"])
+            self.assertIn("pre_ship", payload["checks"])
+            self.assertEqual(payload["errors"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

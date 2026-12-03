@@ -15,6 +15,9 @@
 ## Exact Next Action
 <!-- Fill in: The single concrete next command or edit to resume immediately. -->
 
+## Plan Progress
+{plan_progress}
+
 ## Recent Commits
 ```text
 {recent_commits}

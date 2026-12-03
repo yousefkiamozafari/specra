@@ -24,4 +24,4 @@ Never edit production code until you have reproduced the failure and verified th
 3. Run the regression test and the surrounding test suite to confirm the fix and zero regressions.
 
 ## 2-Attempt Stop-Condition
-If **2 consecutive fix attempts fail**, **stop editing immediately**. Revert speculative changes, return to Phase 2, and re-verify your root-cause hypothesis with fresh evidence before making another edit.
+If **2 consecutive fix attempts fail** (`debug_session.py --log-attempt` exits `2` with `CIRCUIT BREAKER TRIGGERED`), **stop editing immediately**. Revert speculative changes, return to Phase 2, and re-verify your root-cause hypothesis with fresh evidence before making another edit. Before concluding, run `debug_session.py --verify-close` to confirm all evidence fields and a passing latest attempt.

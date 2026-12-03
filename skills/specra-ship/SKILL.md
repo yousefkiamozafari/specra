@@ -54,16 +54,19 @@ Resolve `<skill_dir>` as the directory containing this `SKILL.md` file. **Never*
 
 ## Step 4: Scope & Pre-Ship Gate
 
-Run both deterministic gates before concluding:
+Run both deterministic gates (or `--all` for a unified plan + scope + pre-ship pass):
 
 ```bash
 python <skill_dir>/scripts/audit_workflow.py --scope-check --plan PLAN.md
 python <skill_dir>/scripts/audit_workflow.py --pre-ship
+# Or run all three gates together (supports --format json for CI/hooks):
+python <skill_dir>/scripts/audit_workflow.py --all --plan PLAN.md --format json
 ```
 
 Optional flags when appropriate:
-- `--allow-tests`: Permits newly added test files during `--scope-check` even if omitted from `Target Files`.
+- `--allow-tests`: Permits newly added test files during `--scope-check` even if omitted from `Target Files` (which also supports globs like `src/auth/*.py` and directory prefixes like `tests/`).
 - `--strict`: Causes `--pre-ship` to exit `1` on any debug warning (`TODO`, `FIXME`, `XXX`, `HACK`, `debugger`, or production `print(` / `console.log(`).
+- `--format json`: Emits structured `{"status", "checks", "errors", "warnings"}` JSON output.
 
 ### Mandatory Failure-Recovery Loops (Exit Code `1`)
 

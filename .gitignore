@@ -8,5 +8,6 @@ venv/
 Thumbs.db
 PLAN.md
 HANDOFF.md
+.specra-debug.md
 .pytest_cache/
 .agent/

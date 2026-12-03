@@ -11,9 +11,9 @@ Specra follows the open `SKILL.md` standard with zero external Python dependenci
 
 | Skill | Slug | Problem Solved | Deterministic Script |
 | --- | --- | --- | --- |
-| **Specra-Ship** | `specra-ship` | Prevents blind edits, scope drift, leaked secrets, and debug leftovers | `skills/specra-ship/scripts/audit_workflow.py` |
-| **Specra-Handoff** | `specra-handoff` | Captures clean git state and next actions before context runs out | `skills/specra-handoff/scripts/generate_handoff.py` |
-| **Specra-Debug** | `specra-debug` | Bans trial-and-error edits; enforces 4-phase root-cause debugging | — |
+| **Specra-Ship** | `specra-ship` | Prevents blind edits, scope drift, `.env`/secret leaks, and debug leftovers | `skills/specra-ship/scripts/audit_workflow.py` |
+| **Specra-Handoff** | `specra-handoff` | Captures plan progress, categorized git state, and validated next actions | `skills/specra-handoff/scripts/generate_handoff.py` |
+| **Specra-Debug** | `specra-debug` | Bans trial-and-error edits with a 2-fail circuit-breaker and close gate | `skills/specra-debug/scripts/debug_session.py` |
 
 ## See It in Action
 
@@ -75,6 +75,43 @@ bc9b736 feat: initial auth and billing modules
 ```
 ````
 
+### 4. Triggering the Debug Circuit-Breaker (`--log-attempt`, exit code `2`)
+
+```console
+$ python skills/specra-debug/scripts/debug_session.py --log-attempt --hypothesis "TTL expired early" --result fail --evidence "KeyError persisted"
+CIRCUIT BREAKER TRIGGERED: 2 consecutive failed fix attempts recorded.
+STOP editing code immediately. Revert speculative changes, re-isolate data flow,
+and verify a fresh root-cause hypothesis before attempting another edit.
+```
+
+### 5. Unified Gate in JSON Mode (`--all --format json`, exit code `0`)
+
+```console
+$ python skills/specra-ship/scripts/audit_workflow.py --all --plan PLAN.md --format json
+{
+  "status": "pass",
+  "checks": {
+    "plan": {
+      "ok": true,
+      "errors": [],
+      "warnings": []
+    },
+    "scope_check": {
+      "ok": true,
+      "errors": [],
+      "warnings": []
+    },
+    "pre_ship": {
+      "ok": true,
+      "errors": [],
+      "warnings": []
+    }
+  },
+  "errors": [],
+  "warnings": []
+}
+```
+
 ## Installation
 
 ### Quick Install (All Supported Agents)
@@ -111,8 +148,14 @@ python <skill_dir>/scripts/audit_workflow.py --scope-check --plan PLAN.md --allo
 python <skill_dir>/scripts/audit_workflow.py --pre-ship
 python <skill_dir>/scripts/audit_workflow.py --pre-ship --strict
 
-# 4. Generate HANDOFF.md
+# 4. Generate and validate HANDOFF.md
 python <skill_dir>/scripts/generate_handoff.py --output HANDOFF.md
+python <skill_dir>/scripts/generate_handoff.py --validate HANDOFF.md
+
+# 5. Track a debugging session with 2-fail circuit-breaker and close gate
+python <skill_dir>/scripts/debug_session.py --init cache-race
+python <skill_dir>/scripts/debug_session.py --log-attempt --hypothesis "Race on key" --result pass --evidence "5/5 tests pass"
+python <skill_dir>/scripts/debug_session.py --verify-close
 ```
 
 ## Repository Validation

@@ -44,13 +44,21 @@ The script renders [templates/handoff-template.md](templates/handoff-template.md
 
 - **If exit code is `1`:** Inspect stderr for invalid `--output` path or permission errors, resolve the path issue, and re-run until exit code `0`.
 
-### Step 2: Complete Decision Fields With Strict Honesty
+### Step 2: Complete Decision Fields & Validate
 Open `HANDOFF.md` and replace the placeholder comments in these four sections:
 
 1. **`Current Objective`:** 1–2 sentences stating the exact task goal and scope.
 2. **`Verified State`:** Only file paths, test counts, and command outputs directly observed in this session. Clearly separate **verified facts** from **unverified assumptions** or untested edits.
 3. **`Active Blockers`:** Exact failing command, missing secret/permission, or open design decision (or `None` if unblocked).
 4. **`Exact Next Action`:** The single concrete command or file edit to execute first when resuming.
+
+Validate completeness and token budget (`<= 1500` estimated tokens) before finishing:
+
+```bash
+python <skill_dir>/scripts/generate_handoff.py --validate HANDOFF.md
+```
+
+- **If `--validate` exits `1`:** Fill in any missing sections or remove placeholder text (`TODO`, `TBD`, `fill in`, `<...>`) and re-run `--validate` until exit code `0`.
 
 ## Anti-Rationalization Rules
 
