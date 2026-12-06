@@ -1,0 +1,41 @@
+name: Bug Report
+description: Report a bug, false positive, or cross-platform issue in a Specra skill or validator.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - specra-ship
+        - specra-handoff
+        - specra-debug
+        - validate_repo / CI
+        - README / Docs
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: OS & Python Version
+      placeholder: "e.g., Windows 11 / Python 3.12.4 or Ubuntu 24.04 / Python 3.11.9"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction Steps
+      description: Exact command(s) or minimal diff/plan fixture that triggers the issue.
+      placeholder: |
+        1. Run `python skills/specra-ship/scripts/audit_workflow.py ...`
+        2. Observe exit code and stderr
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: Include observed exit codes and verbatim terminal output.
+    validations:
+      required: true

@@ -174,6 +174,10 @@ Run all skill metadata checks, relative link checks, vendor-neutrality checks, a
 python scripts/validate_repo.py
 ```
 
+## Contributing
+
+Contributions, bug reports, and deterministic skill proposals are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and ensure `python scripts/validate_repo.py` exits `0` before opening a Pull Request.
+
 ## License
 
 [MIT](LICENSE) © 2026 Yousef Kiamozafari

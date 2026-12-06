@@ -1,0 +1,46 @@
+name: Skill Proposal
+description: Propose a new Specra skill or an enhancement to an existing deterministic guardrail.
+title: "[Skill Proposal]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: proposal_type
+    attributes:
+      label: Proposal Type
+      options:
+        - Enhance Existing Skill
+        - Propose New Skill
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: What recurring AI coding agent failure mode does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: guardrail
+    attributes:
+      label: Deterministic Guardrail Design
+      description: What Python 3 stdlib check or script enforces this? (Prompt-only proposals are discouraged.)
+    validations:
+      required: true
+  - type: textarea
+    id: cli_interface
+    attributes:
+      label: Proposed CLI Flags & Output
+      placeholder: |
+        python <skill_dir>/scripts/example.py --check ...
+        Exit 0 on pass, 1 on failure.
+    validations:
+      required: true
+  - type: checkboxes
+    id: neutrality
+    attributes:
+      label: Compatibility & Standards
+      options:
+        - label: Uses Python 3 standard library only (zero external pip dependencies)
+          required: true
+        - label: 100% vendor-neutral (no IDE-locked slash commands)
+          required: true
