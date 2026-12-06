@@ -67,6 +67,9 @@ Optional flags when appropriate:
 - `--allow-tests`: Permits newly added test files during `--scope-check` even if omitted from `Target Files` (which also supports globs like `src/auth/*.py` and directory prefixes like `tests/`).
 - `--strict`: Causes `--pre-ship` to exit `1` on any debug warning (`TODO`, `FIXME`, `XXX`, `HACK`, `debugger`, or production `print(` / `console.log(`).
 - `--format json`: Emits structured `{"status", "checks", "errors", "warnings"}` JSON output.
+- `--install-git-hook` / `--uninstall-git-hook`: Idempotently installs or removes a cross-platform `pre-commit` hook running `--pre-ship`.
+- `--cleanup` (with `--dry-run`): Safely removes completed `PLAN.md` / `HANDOFF.md` artifacts (root or `.specra/`) without touching source files.
+- `.specra/**` internal artifacts are automatically excluded from scope drift, and `--plan` resolves `./PLAN.md` or `.specra/PLAN.md` when omitted.
 
 ### Mandatory Failure-Recovery Loops (Exit Code `1`)
 
@@ -75,7 +78,7 @@ Optional flags when appropriate:
    - Either revert the unintended modification (`git checkout -- <file>`) or, if the change is genuinely required, add the file to `Target Files` in `PLAN.md` with justification and re-run `--scope-check` until it exits `0`.
 2. **Secret Detected (`--pre-ship` exits `1`):**
    - Remove the real credential or token immediately and rotate it if already committed.
-   - If the flagged line is an intentional test fixture or regex pattern, append `audit: allow-secret` inside a `#` or `//` comment on that exact line and re-run `--pre-ship` until it exits `0`.
+   - If the flagged line is an intentional test fixture or regex pattern, append `# specra:ignore-secret` (or `audit: allow-secret`) on that exact line and re-run `--pre-ship` until it exits `0`.
 3. **Debug Marker Warning (`--pre-ship --strict` exits `1`):**
    - Remove leftover `debugger`, `TODO`, `FIXME`, `XXX`, `HACK`, and production `print(` / `console.log(` statements, then re-run `--pre-ship --strict` until it exits `0`.
 

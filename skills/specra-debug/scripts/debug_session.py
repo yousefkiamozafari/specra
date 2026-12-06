@@ -9,7 +9,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-DEFAULT_FILE = Path(".specra-debug.md")
+DEFAULT_SLUG = "active-bug"
 CONSECUTIVE_FAIL_LIMIT = 2
 
 REQUIRED_SECTIONS = (
@@ -29,6 +29,21 @@ CLOSE_REQUIRED_SECTIONS = (
 
 PLACEHOLDER_RE = re.compile(r"\b(?:TBD|TODO)\b", re.IGNORECASE)
 ATTEMPT_RESULT_RE = re.compile(r"\*\*Result:\*\*\s*`(fail|pass)`", re.IGNORECASE)
+
+
+def sanitize_slug(raw: str | None) -> str:
+    """Sanitize a bug name into a lowercase URL-safe slug."""
+    if not raw or not raw.strip():
+        return DEFAULT_SLUG
+    slug = re.sub(r"[^a-z0-9]+", "-", raw.strip().lower()).strip("-")
+    return slug or DEFAULT_SLUG
+
+
+def resolve_session_file(state_file: Path | None, slug: str) -> Path:
+    """Return explicit --file/--state-file or .specra/debug/<slug>.md."""
+    if state_file is not None:
+        return state_file
+    return Path(".specra") / "debug" / f"{slug}.md"
 
 
 def init_session(slug: str, session_file: Path) -> int:
@@ -135,7 +150,7 @@ def log_attempt(
     return 0
 
 
-def verify_close(session_file: Path) -> int:
+def verify_close(session_file: Path, slug: str, purge: bool = False) -> int:
     """Verify required debugging evidence and a passing latest attempt before closing."""
     if not session_file.is_file():
         print(f"ERROR: Debug session file not found: {session_file}", file=sys.stderr)
@@ -172,7 +187,17 @@ def verify_close(session_file: Path) -> int:
             print(f"ERROR: {err}", file=sys.stderr)
         return 1
 
-    print(f"OK: Debug session '{session_file}' verified ready to close.")
+    if purge:
+        session_file.unlink()
+        print(f"OK: Debug session '{session_file}' verified and purged.")
+        return 0
+
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    archive_dir = Path(".specra") / "debug" / "archive"
+    archive_dir.mkdir(parents=True, exist_ok=True)
+    archive_path = archive_dir / f"{ts}-{slug}.md"
+    session_file.replace(archive_path)
+    print(f"OK: Debug session verified and archived to '{archive_path}'.")
     return 0
 
 
@@ -181,13 +206,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Specra-Debug deterministic evidence log and circuit-breaker."
     )
-    parser.add_argument("--init", metavar="SLUG", help="Initialize a debug session log for BUG SLUG.")
-    parser.add_argument("--file", type=Path, default=DEFAULT_FILE, help="Debug session file path (default: .specra-debug.md).")
+    parser.add_argument("--init", nargs="?", const=DEFAULT_SLUG, metavar="SLUG", help="Initialize a debug session log.")
+    parser.add_argument("--bug", metavar="SLUG", help="Bug slug (default: active-bug).")
+    parser.add_argument("--file", "--state-file", dest="state_file", type=Path, help="Explicit debug session file path.")
     parser.add_argument("--log-attempt", action="store_true", help="Log a fix attempt.")
     parser.add_argument("--hypothesis", help="Hypothesis tested in this attempt.")
     parser.add_argument("--result", choices=("fail", "pass"), help="Outcome of this attempt.")
     parser.add_argument("--evidence", help="Observed command/test output for this attempt.")
     parser.add_argument("--verify-close", action="store_true", help="Verify evidence completeness before claiming bug is fixed.")
+    parser.add_argument("--purge", action="store_true", help="Delete the active debug log instead of archiving on --verify-close.")
     return parser
 
 
@@ -195,16 +222,20 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
-    if args.init:
-        return init_session(args.init, args.file)
+    raw_slug = args.bug if args.bug else (args.init if args.init else DEFAULT_SLUG)
+    slug = sanitize_slug(raw_slug)
+    session_file = resolve_session_file(args.state_file, slug)
+
+    if args.init is not None:
+        return init_session(slug, session_file)
 
     if args.log_attempt:
         if not (args.hypothesis and args.result and args.evidence):
             parser.error("--log-attempt requires --hypothesis, --result, and --evidence")
-        return log_attempt(args.file, args.hypothesis, args.result, args.evidence)
+        return log_attempt(session_file, args.hypothesis, args.result, args.evidence)
 
     if args.verify_close:
-        return verify_close(args.file)
+        return verify_close(session_file, slug, args.purge)
 
     parser.print_help()
     return 1

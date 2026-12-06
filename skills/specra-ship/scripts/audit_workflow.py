@@ -7,7 +7,9 @@ import argparse
 import fnmatch
 import json
 import math
+import os
 import re
+import shlex
 import subprocess
 import sys
 from collections import Counter
@@ -34,19 +36,26 @@ SECRET_PATTERNS = (
     ("AWS Access Key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("GitHub Token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b")),
     ("OpenAI API Key", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{20,}\b")),
+    ("Slack Token", re.compile(r"\bxoxb-[0-9A-Za-z-]{10,}\b")),
     ("Google API Key", re.compile(r"\bAIza[0-9A-Za-z\-_]{35}\b")),
     ("Private Key Header", re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----")),
     ("Bearer Token", re.compile(r"\bBearer\s+[A-Za-z0-9\-._~+/]{20,}=*")),
 )
 
 CREDENTIAL_ASSIGN_RE = re.compile(
-    r"""(?i)\b[a-z0-9_]*(?:api_key|secret|token|password|private_key|auth)[a-z0-9_]*\s*[:=]\s*['"]([^'"]{20,})['"]"""
+    r"""(?i)\b[a-z0-9_]*(?:api_key|secret|token|password|passwd|private_key|client_secret|auth)[a-z0-9_]*\s*[:=]\s*['"]([^'"]{20,})['"]"""
 )
 MIN_ENTROPY_LEN = 20
 MIN_ENTROPY_THRESHOLD = 3.8
 
 ALLOWED_ENV_NAMES = {".env.example", ".env.sample", ".env.template"}
-ALLOW_SECRET_RE = re.compile(r"(?:#|//).*audit:\s*allow-secret\b")
+ALLOW_SECRET_RE = re.compile(r"(?:#|//).*(?:audit:\s*allow-secret|specra:ignore-secret)\b")
+UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+GIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+INTEGRITY_RE = re.compile(r"(?i)(?:sha(?:256|384|512)[:\-]|\b(?:integrity|checksum)\s*[:=])")
+PLACEHOLDER_SECRET_WORDS = ("example", "changeme", "placeholder", "dummy", "your_api_key_here", "replace_me")
+HOOK_START = "# >>> SPECRA-PRE-COMMIT-START >>>"
+HOOK_END = "# <<< SPECRA-PRE-COMMIT-END <<<"
 
 ALWAYS_DEBUG_PATTERNS = (
     ("debugger", re.compile(r"\bdebugger\b")),
@@ -106,6 +115,30 @@ def shannon_entropy(value: str) -> float:
     counts = Counter(value)
     length = len(value)
     return -sum((c / length) * math.log2(c / length) for c in counts.values())
+
+
+def is_false_positive_secret(value: str, line: str) -> bool:
+    """Return True if value/line is a hash, UUID, git SHA, or explicit placeholder."""
+    if INTEGRITY_RE.search(line) or INTEGRITY_RE.search(value):
+        return True
+    if GIT_SHA_RE.match(value) or UUID_RE.match(value):
+        return True
+    lowered = value.lower()
+    if any(word in lowered for word in PLACEHOLDER_SECRET_WORDS):
+        return True
+    if len(set(value)) <= 2 or re.search(r"(.)\1{7,}", value):
+        return True
+    return False
+
+
+def resolve_plan_path(explicit: Path | None) -> Path:
+    """Resolve explicit --plan path, ./PLAN.md, or .specra/PLAN.md."""
+    if explicit is not None:
+        return explicit
+    root_plan = Path("PLAN.md")
+    if root_plan.is_file():
+        return root_plan
+    return Path(".specra") / "PLAN.md"
 
 
 def matches_target(changed_file: str, target_pattern: str) -> bool:
@@ -239,7 +272,8 @@ def evaluate_scope(
     drift = [
         f
         for f in changed
-        if not any(matches_target(f, pat) for pat in targets)
+        if not (f == ".specra" or f.startswith(".specra/"))
+        and not any(matches_target(f, pat) for pat in targets)
         and not (allow_tests and is_test_file(f))
     ]
 
@@ -309,7 +343,11 @@ def evaluate_pre_ship(diff_file: Path | None, strict: bool) -> CheckResult:
             if not matched_regex:
                 for assign_match in CREDENTIAL_ASSIGN_RE.finditer(added):
                     secret_val = assign_match.group(1)
-                    if len(secret_val) >= MIN_ENTROPY_LEN and shannon_entropy(secret_val) >= MIN_ENTROPY_THRESHOLD:
+                    if (
+                        len(secret_val) >= MIN_ENTROPY_LEN
+                        and not is_false_positive_secret(secret_val, added)
+                        and shannon_entropy(secret_val) >= MIN_ENTROPY_THRESHOLD
+                    ):
                         secrets_found.append(
                             f"High-entropy credential assignment in {current_file} (diff line {line_no})"
                         )
@@ -361,13 +399,103 @@ def emit_results(results: list[CheckResult], output_format: str) -> int:
     return 0 if overall_ok else 1
 
 
+def install_git_hook() -> int:
+    """Install or update the Specra pre-commit hook idempotently."""
+    res = run_git(["rev-parse", "--git-path", "hooks"])
+    if res.returncode != 0:
+        print("ERROR: Not inside a git repository.", file=sys.stderr)
+        return 1
+
+    hooks_dir = Path(res.stdout.strip())
+    hooks_dir.mkdir(parents=True, exist_ok=True)
+    hook_path = hooks_dir / "pre-commit"
+
+    script_posix = shlex.quote(Path(__file__).resolve().as_posix())
+    block = (
+        f"{HOOK_START}\n"
+        "if command -v python3 >/dev/null 2>&1; then\n"
+        f"  python3 {script_posix} --pre-ship\n"
+        "else\n"
+        f"  python {script_posix} --pre-ship\n"
+        "fi\n"
+        f"{HOOK_END}"
+    )
+
+    if hook_path.is_file():
+        existing = hook_path.read_text(encoding="utf-8")
+        pattern = re.compile(rf"{re.escape(HOOK_START)}.*?{re.escape(HOOK_END)}", re.DOTALL)
+        if pattern.search(existing):
+            updated = pattern.sub(block, existing)
+        else:
+            sep = "" if existing.endswith("\n") or not existing else "\n"
+            updated = f"{existing}{sep}{block}\n"
+    else:
+        updated = f"#!/usr/bin/env sh\n{block}\n"
+
+    hook_path.write_text(updated, encoding="utf-8")
+    os.chmod(hook_path, 0o755)
+    print(f"OK: Installed Specra pre-commit hook at '{hook_path}'.")
+    return 0
+
+
+def uninstall_git_hook() -> int:
+    """Remove only the Specra pre-commit block from the git hook."""
+    res = run_git(["rev-parse", "--git-path", "hooks"])
+    if res.returncode != 0:
+        print("ERROR: Not inside a git repository.", file=sys.stderr)
+        return 1
+
+    hook_path = Path(res.stdout.strip()) / "pre-commit"
+    if not hook_path.is_file():
+        print("OK: No pre-commit hook found.")
+        return 0
+
+    existing = hook_path.read_text(encoding="utf-8")
+    pattern = re.compile(rf"\n?{re.escape(HOOK_START)}.*?{re.escape(HOOK_END)}\n?", re.DOTALL)
+    updated = pattern.sub("\n", existing).strip()
+
+    if not updated or updated == "#!/usr/bin/env sh":
+        hook_path.unlink()
+        print(f"OK: Removed empty pre-commit hook '{hook_path}'.")
+    else:
+        hook_path.write_text(updated + "\n", encoding="utf-8")
+        print(f"OK: Removed Specra block from '{hook_path}'.")
+    return 0
+
+
+def run_cleanup(dry_run: bool) -> int:
+    """Remove completed Specra workflow artifacts without touching source files."""
+    candidates = [
+        Path("PLAN.md"),
+        Path("HANDOFF.md"),
+        Path(".specra") / "PLAN.md",
+        Path(".specra") / "HANDOFF.md",
+    ]
+    removed: list[str] = []
+    for item in candidates:
+        if item.is_file():
+            if not dry_run:
+                item.unlink()
+            removed.append(str(item))
+
+    for d in (Path(".specra/debug/archive"), Path(".specra/debug"), Path(".specra")):
+        if d.is_dir() and not any(d.iterdir()):
+            if not dry_run:
+                d.rmdir()
+            removed.append(str(d) + "/")
+
+    prefix = "DRY-RUN: Would remove" if dry_run else "OK: Cleaned up"
+    print(f"{prefix} {len(removed)} Specra artifact(s).")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build CLI argument parser for audit_workflow.py."""
     parser = argparse.ArgumentParser(
         description="Specra-Ship workflow audit tool (plan, scope, and pre-ship gates)."
     )
-    parser.add_argument("--plan", type=Path, help="Path to PLAN.md.")
-    parser.add_argument("--scope-check", action="store_true", help="Verify changed files match Target Files in --plan.")
+    parser.add_argument("--plan", type=Path, help="Path to PLAN.md (defaults to PLAN.md or .specra/PLAN.md).")
+    parser.add_argument("--scope-check", "--scope", action="store_true", dest="scope_check", help="Verify changed files match Target Files in --plan.")
     parser.add_argument("--changed-files", help="Comma-separated changed file paths (overrides git diff for testing).")
     parser.add_argument("--allow-tests", action="store_true", help="Allow test files during --scope-check.")
     parser.add_argument("--pre-ship", action="store_true", help="Scan added diff lines for secrets and debug markers.")
@@ -375,6 +503,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--strict", action="store_true", help="Fail on any debug marker warnings during --pre-ship.")
     parser.add_argument("--all", action="store_true", help="Run --plan, --scope-check, and --pre-ship together.")
     parser.add_argument("--format", choices=("text", "json"), default="text", help="Output format (default: text).")
+    parser.add_argument("--install-git-hook", action="store_true", help="Install idempotent Specra pre-commit git hook.")
+    parser.add_argument("--uninstall-git-hook", action="store_true", help="Remove Specra block from pre-commit git hook.")
+    parser.add_argument("--cleanup", action="store_true", help="Remove completed Specra plan/handoff artifacts.")
+    parser.add_argument("--dry-run", action="store_true", help="Preview --cleanup without deleting files.")
     return parser
 
 
@@ -382,26 +514,31 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    if args.install_git_hook:
+        return install_git_hook()
+    if args.uninstall_git_hook:
+        return uninstall_git_hook()
+    if args.cleanup:
+        return run_cleanup(args.dry_run)
+
+    plan_path = resolve_plan_path(args.plan)
+
     if args.all:
-        if not args.plan:
-            parser.error("--all requires --plan <path>")
         results = [
-            evaluate_plan(args.plan),
-            evaluate_scope(args.plan, args.changed_files, args.allow_tests),
+            evaluate_plan(plan_path),
+            evaluate_scope(plan_path, args.changed_files, args.allow_tests),
             evaluate_pre_ship(args.diff_file, args.strict),
         ]
         return emit_results(results, args.format)
 
     if args.scope_check:
-        if not args.plan:
-            parser.error("--scope-check requires --plan <path>")
-        return emit_results([evaluate_scope(args.plan, args.changed_files, args.allow_tests)], args.format)
+        return emit_results([evaluate_scope(plan_path, args.changed_files, args.allow_tests)], args.format)
 
     if args.pre_ship:
         return emit_results([evaluate_pre_ship(args.diff_file, args.strict)], args.format)
 
     if args.plan:
-        return emit_results([evaluate_plan(args.plan)], args.format)
+        return emit_results([evaluate_plan(plan_path)], args.format)
 
     parser.print_help()
     return 1

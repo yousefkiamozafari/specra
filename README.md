@@ -155,15 +155,17 @@ python <skill_dir>/scripts/audit_workflow.py --scope-check --plan PLAN.md --allo
 # 3. Scan added diff lines for secrets and debug markers (--strict fails on warnings)
 python <skill_dir>/scripts/audit_workflow.py --pre-ship
 python <skill_dir>/scripts/audit_workflow.py --pre-ship --strict
+python <skill_dir>/scripts/audit_workflow.py --install-git-hook
+python <skill_dir>/scripts/audit_workflow.py --cleanup --dry-run
 
 # 4. Generate and validate HANDOFF.md
 python <skill_dir>/scripts/generate_handoff.py --output HANDOFF.md
 python <skill_dir>/scripts/generate_handoff.py --validate HANDOFF.md
 
-# 5. Track a debugging session with 2-fail circuit-breaker and close gate
-python <skill_dir>/scripts/debug_session.py --init cache-race
-python <skill_dir>/scripts/debug_session.py --log-attempt --hypothesis "Race on key" --result pass --evidence "5/5 tests pass"
-python <skill_dir>/scripts/debug_session.py --verify-close
+# 5. Track a debugging session with 2-fail circuit-breaker and auto-archive close gate
+python <skill_dir>/scripts/debug_session.py --init --bug cache-race
+python <skill_dir>/scripts/debug_session.py --log-attempt --bug cache-race --hypothesis "Race on key" --result pass --evidence "5/5 tests pass"
+python <skill_dir>/scripts/debug_session.py --verify-close --bug cache-race
 ```
 
 ## Repository Validation

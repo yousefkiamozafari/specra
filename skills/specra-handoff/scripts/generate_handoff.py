@@ -61,8 +61,13 @@ def format_categorized_status(porcelain_output: str) -> str:
 
 
 def extract_plan_progress(plan_path: Path | None) -> str:
-    """Summarize checkbox completion and next task from PLAN.md if present."""
-    target = plan_path if plan_path is not None else Path("PLAN.md")
+    """Summarize checkbox completion and next task from PLAN.md or .specra/PLAN.md."""
+    if plan_path is not None:
+        target = plan_path
+    elif Path("PLAN.md").is_file():
+        target = Path("PLAN.md")
+    else:
+        target = Path(".specra") / "PLAN.md"
     if not target.is_file():
         return "No PLAN.md found in workspace."
 

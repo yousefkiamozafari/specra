@@ -22,19 +22,19 @@ Resolve `<skill_dir>` as the directory containing this `SKILL.md` file (e.g., `$
 
 ## The 4-Phase Root-Cause Loop
 
-1. **Reproduce & Capture Evidence:** Initialize `.specra-debug.md` and record the exact failing command, exit code, and stack trace:
+1. **Reproduce & Capture Evidence:** Initialize `.specra/debug/<slug>.md` (defaults to `active-bug` when `--bug` is omitted) and record the exact failing command, exit code, and stack trace:
    ```bash
-   python <skill_dir>/scripts/debug_session.py --init <bug-slug>
+   python <skill_dir>/scripts/debug_session.py --init --bug <bug-slug>
    ```
 2. **Isolate & Trace Data Flow:** Trace invalid values or broken state backward from the crash site to the originating boundary.
 3. **Form & Verify Hypothesis Before Editing:** State a single falsifiable hypothesis and confirm it with read-only inspection or a failing test *before* editing production code.
 4. **Minimal Fix + Regression Test & Log Attempt:** Write a failing regression test, apply the minimal root-cause fix, run the test suite, and record the attempt:
    ```bash
-   python <skill_dir>/scripts/debug_session.py --log-attempt --hypothesis "..." --result pass|fail --evidence "..."
+   python <skill_dir>/scripts/debug_session.py --log-attempt --bug <bug-slug> --hypothesis "..." --result pass|fail --evidence "..."
    ```
-   Fill in `Confirmed Root Cause` and `Regression Test` in `.specra-debug.md`, then verify readiness before closing:
+   Fill in `Confirmed Root Cause` and `Regression Test`, then verify and auto-archive (or `--purge` to delete) before closing:
    ```bash
-   python <skill_dir>/scripts/debug_session.py --verify-close
+   python <skill_dir>/scripts/debug_session.py --verify-close --bug <bug-slug>
    ```
 
 ## Mandatory Stop-Condition (Exit Code `2`)

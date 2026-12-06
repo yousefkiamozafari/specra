@@ -302,5 +302,93 @@ class TestV12ScopeAndUnifiedMode(unittest.TestCase):
             self.assertEqual(payload["errors"], [])
 
 
+class TestV13ProductionHardening(unittest.TestCase):
+    def test_install_and_uninstall_git_hook_preserves_existing_hooks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            hook_path = repo / ".git" / "hooks" / "pre-commit"
+            hook_path.parent.mkdir(parents=True, exist_ok=True)
+            hook_path.write_text("#!/usr/bin/env sh\necho 'user hook'\n", encoding="utf-8")
+
+            r_inst = run_audit("--install-git-hook", cwd=repo)
+            self.assertEqual(r_inst.returncode, 0, r_inst.stdout + r_inst.stderr)
+            content = hook_path.read_text(encoding="utf-8")
+            self.assertIn("echo 'user hook'", content)
+            self.assertIn("# >>> SPECRA-PRE-COMMIT-START >>>", content)
+            self.assertIn("# <<< SPECRA-PRE-COMMIT-END <<<", content)
+            self.assertIn("--pre-ship", content)
+
+            # Idempotent re-install
+            r_reinst = run_audit("--install-git-hook", cwd=repo)
+            self.assertEqual(r_reinst.returncode, 0, r_reinst.stdout + r_reinst.stderr)
+            self.assertEqual(
+                hook_path.read_text(encoding="utf-8").count("# >>> SPECRA-PRE-COMMIT-START >>>"),
+                1,
+            )
+
+            # Uninstall strips only Specra block
+            r_uninst = run_audit("--uninstall-git-hook", cwd=repo)
+            self.assertEqual(r_uninst.returncode, 0, r_uninst.stdout + r_uninst.stderr)
+            self.assertTrue(hook_path.is_file())
+            after = hook_path.read_text(encoding="utf-8")
+            self.assertIn("echo 'user hook'", after)
+            self.assertNotIn("SPECRA-PRE-COMMIT-START", after)
+
+    def test_pre_ship_ignores_hashes_uuids_placeholders_and_opt_out(self) -> None:
+        diff = (
+            "diff --git a/src/lock.py b/src/lock.py\n"
+            "+++ b/src/lock.py\n"
+            '+integrity = "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="\n'
+            '+checksum = "sha512:cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce"\n'
+            '+commit_sha = "aefb9e2dd0939e92a4585ddd2a2793f9962d0883"\n'
+            '+request_id = "550e8400-e29b-41d4-a716-446655440000"\n'
+            '+api_key = "your_api_key_here_changeme_placeholder"\n'
+            '+token = "00000000000000000000000000000000"\n'
+            '+client_secret = "aB9$kL2mP8qR5tV1xZ4wN7yC0jF3hG6dS"  # specra:ignore-secret\n'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            df = Path(tmp) / "fp.diff"
+            df.write_text(diff, encoding="utf-8")
+            res = run_audit("--pre-ship", "--diff-file", str(df))
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_scope_ignores_dot_specra_and_cleanup_removes_only_artifacts(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, capture_output=True)
+            (repo / "src").mkdir()
+            (repo / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+
+            (repo / ".specra" / "debug").mkdir(parents=True)
+            (repo / ".specra" / "PLAN.md").write_text(
+                "## Objective\nUpdate app.\n\n## Target Files\n- `src/app.py`\n\n## Tasks\n- [ ] Edit\n\n## Verification\nTest\n\n## Acceptance Criteria\nDone\n",
+                encoding="utf-8",
+            )
+            (repo / ".specra" / "HANDOFF.md").write_text("# Handoff\n", encoding="utf-8")
+            (repo / ".specra" / "debug" / "active-bug.md").write_text("# Debug\n", encoding="utf-8")
+            (repo / "src" / "app.py").write_text("x = 2\n", encoding="utf-8")
+
+            # Scope check without --plan resolves .specra/PLAN.md and ignores .specra/**
+            r_scope = run_audit("--scope-check", cwd=repo)
+            self.assertEqual(r_scope.returncode, 0, r_scope.stdout + r_scope.stderr)
+
+            # --cleanup --dry-run leaves files intact
+            r_dry = run_audit("--cleanup", "--dry-run", cwd=repo)
+            self.assertEqual(r_dry.returncode, 0, r_dry.stdout + r_dry.stderr)
+            self.assertTrue((repo / ".specra" / "PLAN.md").is_file())
+
+            # --cleanup removes workflow artifacts but never touches src/app.py
+            r_clean = run_audit("--cleanup", cwd=repo)
+            self.assertEqual(r_clean.returncode, 0, r_clean.stdout + r_clean.stderr)
+            self.assertFalse((repo / ".specra" / "PLAN.md").exists())
+            self.assertFalse((repo / ".specra" / "HANDOFF.md").exists())
+            self.assertTrue((repo / "src" / "app.py").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()

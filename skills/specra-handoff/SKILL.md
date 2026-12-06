@@ -40,7 +40,7 @@ Run the snapshot generator (use `--dry-run` first if you want to preview stdout 
 python <skill_dir>/scripts/generate_handoff.py --output HANDOFF.md
 ```
 
-The script renders [templates/handoff-template.md](templates/handoff-template.md) with live `git` branch, last 5 commits, `git status --short`, and `git diff --stat`. Outside a git repository, it falls back cleanly to `"Not a git repository"`.
+The script renders [templates/handoff-template.md](templates/handoff-template.md) with live `git` branch, last 5 commits, categorized `git status`, `git diff --stat`, and `PLAN.md` (or `.specra/PLAN.md`) task progress. Outside a git repository, it falls back cleanly to `"Not a git repository"`.
 
 - **If exit code is `1`:** Inspect stderr for invalid `--output` path or permission errors, resolve the path issue, and re-run until exit code `0`.
 

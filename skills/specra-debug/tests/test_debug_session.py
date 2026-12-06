@@ -108,6 +108,46 @@ class TestDebugSession(unittest.TestCase):
             r_ok = run_debug("--verify-close", "--file", str(session_file))
             self.assertEqual(r_ok.returncode, 0, r_ok.stdout + r_ok.stderr)
 
+    def test_slug_isolated_state_and_verify_close_auto_archive_and_purge(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            # --init with --bug sanitizes slug and stores under .specra/debug/<slug>.md
+            r_init = run_debug("--init", "--bug", "Auth Token Expiry!", cwd=repo)
+            self.assertEqual(r_init.returncode, 0, r_init.stdout + r_init.stderr)
+            expected_file = repo / ".specra" / "debug" / "auth-token-expiry.md"
+            self.assertTrue(expected_file.is_file())
+
+            # Complete evidence and passing attempt
+            expected_file.write_text(
+                "# Debug Session: auth-token-expiry\n\n"
+                "## Bug Slug\nauth-token-expiry\n\n"
+                "## Symptom & Reproduction Command\n`pytest tests/test_auth.py` failed\n\n"
+                "## Baseline Failure Evidence\nTokenExpiredError\n\n"
+                "## Attempt Log\n"
+                "- **Attempt 1** [2026-12-06 10:00:00 UTC] | **Result:** `pass` | **Hypothesis:** Clock skew | **Evidence:** 3/3 pass\n\n"
+                "## Confirmed Root Cause\nMissing leeway in JWT decode.\n\n"
+                "## Regression Test\nAdded `test_clock_skew_leeway` (3/3 pass).\n",
+                encoding="utf-8",
+            )
+            r_close = run_debug("--verify-close", "--bug", "Auth Token Expiry!", cwd=repo)
+            self.assertEqual(r_close.returncode, 0, r_close.stdout + r_close.stderr)
+            self.assertFalse(expected_file.exists())
+            archived = list((repo / ".specra" / "debug" / "archive").glob("*-auth-token-expiry.md"))
+            self.assertEqual(len(archived), 1)
+
+            # --purge deletes instead of archiving
+            r_init2 = run_debug("--init", cwd=repo)
+            self.assertEqual(r_init2.returncode, 0, r_init2.stdout + r_init2.stderr)
+            default_file = repo / ".specra" / "debug" / "active-bug.md"
+            self.assertTrue(default_file.is_file())
+            default_file.write_text(
+                expected_file.read_text(encoding="utf-8") if expected_file.exists() else archived[0].read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            r_purge = run_debug("--verify-close", "--purge", cwd=repo)
+            self.assertEqual(r_purge.returncode, 0, r_purge.stdout + r_purge.stderr)
+            self.assertFalse(default_file.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
