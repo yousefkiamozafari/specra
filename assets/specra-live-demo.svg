@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 340" width="900" height="340" role="img" aria-label="Specra Live 3-Scene Terminal Demo">
+  <style><![CDATA[
+    .sans { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    @keyframes scene1 {
+      0%, 30%   { opacity: 1; }
+      33%, 100% { opacity: 0; }
+    }
+    @keyframes scene2 {
+      0%, 32%   { opacity: 0; }
+      34%, 63%  { opacity: 1; }
+      66%, 100% { opacity: 0; }
+    }
+    @keyframes scene3 {
+      0%, 65%   { opacity: 0; }
+      67%, 97%  { opacity: 1; }
+      100%      { opacity: 0; }
+    }
+    .s1 { animation: scene1 12s linear infinite; }
+    .s2 { animation: scene2 12s linear infinite; }
+    .s3 { animation: scene3 12s linear infinite; }
+    @media (prefers-reduced-motion: reduce) {
+      .s1, .s2 { animation: none; opacity: 0; }
+      .s3 { animation: none; opacity: 1; }
+    }
+  ]]></style>
+
+  <defs>
+    <clipPath id="termClip">
+      <rect x="0.5" y="0.5" width="899" height="339" rx="12" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#termClip)">
+    <!-- Terminal Body -->
+    <rect width="900" height="340" fill="#0B0D12" />
+
+    <!-- Top Chrome Bar (36px) -->
+    <rect x="0" y="0" width="900" height="36" fill="#131720" />
+    <line x1="0" y1="36" x2="900" y2="36" stroke="#222630" stroke-width="1" />
+    <circle cx="20" cy="18" r="5" fill="#475569" />
+    <circle cx="38" cy="18" r="5" fill="#475569" />
+    <circle cx="56" cy="18" r="5" fill="#475569" />
+    <text x="450" y="22" text-anchor="middle" class="mono" font-size="12" fill="#94A3B8">specra — deterministic agent guardrails</text>
+
+    <!-- Scene 1 (0s - 4s): Specra-Ship Catches Drift & Secrets -->
+    <g class="s1">
+      <text x="28" y="76" class="mono" font-size="14" fill="#E2E8F0">$ python audit_workflow.py --all --plan PLAN.md</text>
+      <text x="28" y="114" class="mono" font-size="14" fill="#34D399">[PASS] Plan Gate: PLAN.md valid (5/5 required sections)</text>
+      <text x="28" y="144" class="mono" font-size="14" fill="#F87171">[FAIL] Scope Drift: src/billing.py modified outside PLAN.md</text>
+      <text x="28" y="174" class="mono" font-size="14" fill="#F87171">[FAIL] Secret Detected: High-entropy token in tests/auth_test.py</text>
+
+      <rect x="28" y="228" width="844" height="38" rx="8" fill="#2A1215" stroke="#7F1D1D" stroke-width="1" />
+      <text x="44" y="252" class="mono" font-size="13.5" font-weight="600" fill="#FCA5A5">Exit Code: 1  |  BLOCKED — fix scope drift &amp; remove leaked secret</text>
+    </g>
+
+    <!-- Scene 2 (4s - 8s): Specra-Debug Anti-Thrashing Circuit Breaker -->
+    <g class="s2">
+      <text x="28" y="76" class="mono" font-size="14" fill="#E2E8F0">$ python debug_session.py --log-attempt --result fail</text>
+      <text x="28" y="114" class="mono" font-size="14" fill="#94A3B8">Logged Attempt #2 on auth-timeout (2 consecutive failures)</text>
+
+      <rect x="28" y="144" width="844" height="68" rx="8" fill="#251A0C" stroke="#92400E" stroke-width="1" />
+      <text x="44" y="172" class="mono" font-size="14" font-weight="700" fill="#FBBF24">CIRCUIT BREAKER TRIGGERED (Exit Code: 2)</text>
+      <text x="44" y="198" class="mono" font-size="13.5" fill="#E2E8F0">Action: Stop blind code edits -&gt; Re-verify root-cause hypothesis</text>
+    </g>
+
+    <!-- Scene 3 (8s - 12s): Clean Recovery & Ready to Ship -->
+    <g class="s3">
+      <text x="28" y="76" class="mono" font-size="14" fill="#E2E8F0">$ python audit_workflow.py --all --plan PLAN.md</text>
+      <text x="28" y="114" class="mono" font-size="14" fill="#34D399">[PASS] Plan Gate: PLAN.md valid</text>
+      <text x="28" y="144" class="mono" font-size="14" fill="#34D399">[PASS] Scope Check: 0 out-of-scope or untracked files</text>
+      <text x="28" y="174" class="mono" font-size="14" fill="#34D399">[PASS] Pre-Ship Audit: 0 secrets, 0 .env leaks</text>
+
+      <rect x="28" y="228" width="844" height="38" rx="8" fill="#0D281E" stroke="#065F46" stroke-width="1" />
+      <text x="44" y="252" class="mono" font-size="13.5" font-weight="600" fill="#6EE7B7">Exit Code: 0  |  READY TO SHIP</text>
+    </g>
+
+    <!-- Bottom Status Strip (28px) -->
+    <rect x="0" y="312" width="900" height="28" fill="#131720" />
+    <line x1="0" y1="312" x2="900" y2="312" stroke="#222630" stroke-width="1" />
+    <text x="28" y="330" class="mono" font-size="11.5" fill="#64748B">1/3 Ship Gate  ·  2/3 Debug Circuit-Breaker  ·  3/3 Ready to Ship</text>
+    <text x="872" y="330" text-anchor="end" class="mono" font-size="11.5" fill="#64748B">specra v1.2.1</text>
+  </g>
+
+  <rect x="0.5" y="0.5" width="899" height="339" rx="12" fill="none" stroke="#222630" stroke-width="1" />
+</svg>

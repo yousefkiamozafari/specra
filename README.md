@@ -1,9 +1,13 @@
-# Specra
+<p align="center">
+  <img src="assets/specra-hero.svg" alt="Specra — Deterministic Guardrails for AI Coding Agents (Specra-Ship, Specra-Handoff, Specra-Debug)" width="900" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/yousefkiamozafari/specra/actions/workflows/ci.yml"><img src="https://github.com/yousefkiamozafari/specra/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
+</p>
 
 **Deterministic, vendor-neutral workflow skills for AI coding agents — plan cleanly, ship without drift or leaked secrets, hand off context, and debug from root cause.**
-
-[![CI](https://github.com/yousefkiamozafari/specra/actions/workflows/ci.yml/badge.svg)](https://github.com/yousefkiamozafari/specra/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Specra follows the open `SKILL.md` standard with zero external Python dependencies (Python 3.11+ standard library only) and works across **Claude Code**, **OpenAI Codex CLI**, **Cursor**, **OpenCode**, and **Google Antigravity**.
 
@@ -16,6 +20,10 @@ Specra follows the open `SKILL.md` standard with zero external Python dependenci
 | **Specra-Debug** | `specra-debug` | Bans trial-and-error edits with a 2-fail circuit-breaker and close gate | `skills/specra-debug/scripts/debug_session.py` |
 
 ## See It in Action
+
+<p align="center">
+  <img src="assets/specra-live-demo.svg" alt="Specra live 3-scene terminal demo: Scope & Secret Gate, Debug Circuit-Breaker, and Ready to Ship" width="900" />
+</p>
 
 Real outputs captured from Specra's zero-dependency Python 3 guardrails:
 
