@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import re
+import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -196,7 +197,7 @@ def verify_close(session_file: Path, slug: str, purge: bool = False) -> int:
     archive_dir = Path(".specra") / "debug" / "archive"
     archive_dir.mkdir(parents=True, exist_ok=True)
     archive_path = archive_dir / f"{ts}-{slug}.md"
-    session_file.replace(archive_path)
+    shutil.move(str(session_file), str(archive_path))
     print(f"OK: Debug session verified and archived to '{archive_path}'.")
     return 0
 

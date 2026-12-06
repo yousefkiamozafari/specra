@@ -9,5 +9,6 @@ Thumbs.db
 PLAN.md
 HANDOFF.md
 .specra-debug.md
+.specra/
 .pytest_cache/
 .agent/
