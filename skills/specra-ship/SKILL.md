@@ -64,9 +64,12 @@ python <skill_dir>/scripts/audit_workflow.py --all --plan PLAN.md --format json
 ```
 
 Optional flags when appropriate:
+- `--init` (`--force`, `--install-git-hook`): Bootstraps `.specra/config.json` with auto-detected `verify_cmd`, `protected_paths`, and `max_deleted_lines`, and ensures `.specra/` is in `.gitignore`.
 - `--allow-tests`: Permits newly added test files during `--scope-check` even if omitted from `Target Files` (which also supports globs like `src/auth/*.py` and directory prefixes like `tests/`).
 - `--strict`: Causes `--pre-ship` to exit `1` on any debug warning (`TODO`, `FIXME`, `XXX`, `HACK`, `debugger`, or production `print(` / `console.log(`).
-- `--format json`: Emits structured `{"status", "checks", "errors", "warnings"}` JSON output.
+- `--verify-cmd "<cmd>"` / `--skip-verify-cmd`: Runs your test/linter command (or `verify_cmd` from `.specra/config.json`) during `--pre-ship`/`--all`.
+- `--allow-protected` / `--allow-blast-radius`: Explicit bypasses when intentionally modifying protected paths or exceeding `max_deleted_lines`.
+- `--format json` / `--json`: Emits structured `{"status", "checks", "errors", "warnings"}` JSON output.
 - `--install-git-hook` / `--uninstall-git-hook`: Idempotently installs or removes a cross-platform `pre-commit` hook running `--pre-ship`.
 - `--cleanup` (with `--dry-run`): Safely removes completed `PLAN.md` / `HANDOFF.md` artifacts (root or `.specra/`) without touching source files.
 - `.specra/**` internal artifacts are automatically excluded from scope drift, and `--plan` resolves `./PLAN.md` or `.specra/PLAN.md` when omitted.

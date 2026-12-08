@@ -390,5 +390,102 @@ class TestV13ProductionHardening(unittest.TestCase):
             self.assertTrue((repo / "src" / "app.py").is_file())
 
 
+class TestV15ConfigAndGuardrails(unittest.TestCase):
+    def test_init_creates_config_auto_detects_python_updates_gitignore_and_respects_force(self) -> None:
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            (repo / "pyproject.toml").write_text("[project]\nname='demo'\n", encoding="utf-8")
+
+            r_init = run_audit("--init", "--install-git-hook", cwd=repo)
+            self.assertEqual(r_init.returncode, 0, r_init.stdout + r_init.stderr)
+            cfg_path = repo / ".specra" / "config.json"
+            self.assertTrue(cfg_path.is_file())
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            self.assertEqual(cfg["max_deleted_lines"], 300)
+            self.assertEqual(cfg["verify_cmd"], "pytest")
+            self.assertIn(".github/workflows/**", cfg["protected_paths"])
+            self.assertIn(".specra/", (repo / ".gitignore").read_text(encoding="utf-8"))
+            self.assertTrue((repo / ".git" / "hooks" / "pre-commit").is_file())
+
+            # Does not overwrite without --force, and does not duplicate .specra/ in .gitignore
+            cfg["verify_cmd"] = "custom-cmd"
+            cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+            r_no_force = run_audit("--init", cwd=repo)
+            self.assertEqual(r_no_force.returncode, 0, r_no_force.stdout + r_no_force.stderr)
+            self.assertEqual(json.loads(cfg_path.read_text(encoding="utf-8"))["verify_cmd"], "custom-cmd")
+            self.assertEqual((repo / ".gitignore").read_text(encoding="utf-8").count(".specra/"), 1)
+
+            # --force overwrites
+            r_force = run_audit("--init", "--force", cwd=repo)
+            self.assertEqual(r_force.returncode, 0, r_force.stdout + r_force.stderr)
+            self.assertEqual(json.loads(cfg_path.read_text(encoding="utf-8"))["verify_cmd"], "pytest")
+
+            # Malformed config fails gracefully
+            bad_cfg = repo / "bad.json"
+            bad_cfg.write_text("{not valid json", encoding="utf-8")
+            r_bad = run_audit("--pre-ship", "--config", str(bad_cfg), cwd=repo)
+            self.assertEqual(r_bad.returncode, 1)
+
+    def test_protected_paths_and_blast_radius_block_and_allow_bypasses(self) -> None:
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, capture_output=True)
+            (repo / "Dockerfile").write_text("FROM python:3.12\n", encoding="utf-8")
+            (repo / "big.py").write_text("\n".join(f"line_{i} = {i}" for i in range(12)) + "\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+
+            (repo / ".specra").mkdir()
+            (repo / ".specra" / "config.json").write_text(
+                json.dumps({"protected_paths": ["Dockerfile*"], "max_deleted_lines": 5, "verify_cmd": "", "verify_timeout": 60}),
+                encoding="utf-8",
+            )
+
+            # Protected path modified -> blocked
+            (repo / "Dockerfile").write_text("FROM python:3.13\n", encoding="utf-8")
+            r_prot = run_audit("--pre-ship", "--json", cwd=repo)
+            self.assertEqual(r_prot.returncode, 1)
+            self.assertIn("[FAIL] Protected Path Modified:", r_prot.stdout)
+
+            # Bypassed with --allow-protected
+            r_prot_ok = run_audit("--pre-ship", "--allow-protected", cwd=repo)
+            self.assertEqual(r_prot_ok.returncode, 0, r_prot_ok.stdout + r_prot_ok.stderr)
+
+            # Blast-radius exceeded (> 5 deleted lines)
+            (repo / "Dockerfile").write_text("FROM python:3.12\n", encoding="utf-8")
+            (repo / "big.py").write_text("line_0 = 0\n", encoding="utf-8")
+            r_blast = run_audit("--pre-ship", cwd=repo)
+            self.assertEqual(r_blast.returncode, 1)
+            self.assertIn("[FAIL] Blast-Radius Exceeded:", r_blast.stdout + r_blast.stderr)
+
+            # Bypassed with --allow-blast-radius
+            r_blast_ok = run_audit("--pre-ship", "--allow-blast-radius", cwd=repo)
+            self.assertEqual(r_blast_ok.returncode, 0, r_blast_ok.stdout + r_blast_ok.stderr)
+
+    def test_verify_cmd_passes_blocks_on_failure_and_supports_skip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+
+            ok_cmd = f'"{sys.executable}" -c "print(\'tests ok\')"'
+            fail_cmd = f'"{sys.executable}" -c "import sys; print(\'boom\'); sys.exit(1)"'
+
+            r_ok = run_audit("--pre-ship", "--verify-cmd", ok_cmd, cwd=repo)
+            self.assertEqual(r_ok.returncode, 0, r_ok.stdout + r_ok.stderr)
+            self.assertIn("[PASS] Verification command succeeded", r_ok.stdout)
+
+            r_fail = run_audit("--pre-ship", "--verify-cmd", fail_cmd, cwd=repo)
+            self.assertEqual(r_fail.returncode, 1)
+            self.assertIn("boom", r_fail.stdout + r_fail.stderr)
+
+            r_skip = run_audit("--pre-ship", "--verify-cmd", fail_cmd, "--skip-verify-cmd", cwd=repo)
+            self.assertEqual(r_skip.returncode, 0, r_skip.stdout + r_skip.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

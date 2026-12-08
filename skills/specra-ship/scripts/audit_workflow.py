@@ -57,6 +57,20 @@ PLACEHOLDER_SECRET_WORDS = ("example", "changeme", "placeholder", "dummy", "your
 HOOK_START = "# >>> SPECRA-PRE-COMMIT-START >>>"
 HOOK_END = "# <<< SPECRA-PRE-COMMIT-END <<<"
 
+DEFAULT_CONFIG: dict[str, object] = {
+    "protected_paths": [
+        ".github/workflows/**",
+        "migrations/**",
+        "Dockerfile*",
+        "docker-compose*.yml",
+        "package-lock.json",
+        "poetry.lock",
+    ],
+    "max_deleted_lines": 300,
+    "verify_cmd": "",
+    "verify_timeout": 120,
+}
+
 ALWAYS_DEBUG_PATTERNS = (
     ("debugger", re.compile(r"\bdebugger\b")),
     ("TODO", re.compile(r"\bTODO\b")),
@@ -152,7 +166,65 @@ def matches_target(changed_file: str, target_pattern: str) -> bool:
 
 def run_git(args: list[str]) -> subprocess.CompletedProcess[str]:
     """Run a git command and capture output without raising."""
-    return subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+    return subprocess.run(
+        ["git", *args],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+
+
+def detect_verify_cmd() -> str:
+    """Auto-detect project stack to suggest a sensible default verify_cmd."""
+    if any(Path(f).is_file() for f in ("pyproject.toml", "requirements.txt", "pytest.ini")):
+        return "pytest"
+    if Path("package.json").is_file():
+        return "npm test"
+    if Path("go.mod").is_file():
+        return "go test ./..."
+    if Path("Cargo.toml").is_file():
+        return "cargo test"
+    return ""
+
+
+def load_config(config_path: Path | None) -> tuple[dict[str, object] | None, str | None]:
+    """Load .specra/config.json (or explicit --config) merged with DEFAULT_CONFIG."""
+    target = config_path if config_path is not None else (Path(".specra") / "config.json")
+    if not target.is_file():
+        if config_path is not None:
+            return None, f"Config file not found: {config_path}"
+        return dict(DEFAULT_CONFIG), None
+
+    try:
+        raw = json.loads(target.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return None, f"Malformed JSON in config '{target}': {exc}"
+    if not isinstance(raw, dict):
+        return None, f"Config '{target}' must be a JSON object."
+
+    merged = dict(DEFAULT_CONFIG)
+    merged.update(raw)
+    return merged, None
+
+
+def get_deleted_line_stats() -> tuple[int, list[tuple[str, int]]]:
+    """Return (total_deleted_lines, sorted [(file, deleted)]) from staged + unstaged numstat."""
+    if run_git(["rev-parse", "--is-inside-work-tree"]).returncode != 0:
+        return 0, []
+    per_file: dict[str, int] = {}
+    for cmd in (["diff", "--numstat"], ["diff", "--cached", "--numstat"]):
+        res = run_git(cmd)
+        if res.returncode != 0:
+            continue
+        for line in res.stdout.splitlines():
+            parts = line.split("\t")
+            if len(parts) >= 3 and parts[1].isdigit():
+                path = normalize_path(parts[2])
+                per_file[path] = per_file.get(path, 0) + int(parts[1])
+    ranked = sorted(per_file.items(), key=lambda kv: kv[1], reverse=True)
+    return sum(per_file.values()), ranked
 
 
 def evaluate_plan(plan_path: Path) -> CheckResult:
@@ -301,8 +373,19 @@ def get_diff_text(diff_file: Path | None) -> tuple[str | None, str | None]:
     return unstaged.stdout + "\n" + staged.stdout, None
 
 
-def evaluate_pre_ship(diff_file: Path | None, strict: bool) -> CheckResult:
-    """Scan added diff lines and changed files for secrets, .env files, and debug markers."""
+def evaluate_pre_ship(
+    diff_file: Path | None,
+    strict: bool,
+    config: dict[str, object] | None = None,
+    protected_overrides: list[str] | None = None,
+    allow_protected: bool = False,
+    max_deleted_override: int | None = None,
+    allow_blast_radius: bool = False,
+    verify_cmd_override: str | None = None,
+    skip_verify_cmd: bool = False,
+) -> CheckResult:
+    """Scan diff, protected paths, blast-radius, and optional verify_cmd."""
+    cfg = config if config is not None else dict(DEFAULT_CONFIG)
     diff_text, err = get_diff_text(diff_file)
     if diff_text is None:
         return CheckResult("pre_ship", False, "", errors=[err or "Unable to read diff."])
@@ -310,13 +393,33 @@ def evaluate_pre_ship(diff_file: Path | None, strict: bool) -> CheckResult:
     current_file = "<unknown>"
     secrets_found: list[str] = []
     warnings_found: list[str] = []
+    notes: list[str] = []
     flagged_env_files: set[str] = set()
 
     if diff_file is None:
-        for changed in get_git_changed_files() or []:
+        changed_files = get_git_changed_files() or []
+        for changed in changed_files:
             if is_blocked_env_file(changed) and changed not in flagged_env_files:
                 flagged_env_files.add(changed)
                 secrets_found.append(f"Blocked .env file in working tree: {changed}")
+
+        if not allow_protected:
+            prot_patterns = [
+                normalize_path(str(p))
+                for p in (protected_overrides if protected_overrides else cfg.get("protected_paths", []))
+            ]
+            for changed in changed_files:
+                if any(fnmatch.fnmatch(changed, pat) for pat in prot_patterns):
+                    secrets_found.append(f"[FAIL] Protected Path Modified: {changed}")
+
+        if not allow_blast_radius:
+            max_del = max_deleted_override if max_deleted_override is not None else int(cfg.get("max_deleted_lines", 300))
+            total_del, ranked_del = get_deleted_line_stats()
+            if total_del > max_del:
+                top_str = ", ".join(f"{f} (-{n})" for f, n in ranked_del[:3] if n > 0)
+                secrets_found.append(
+                    f"[FAIL] Blast-Radius Exceeded: {total_del} deleted lines > limit {max_del} ({top_str})"
+                )
 
     for line_no, raw_line in enumerate(diff_text.splitlines(), start=1):
         if raw_line.startswith("+++ "):
@@ -361,12 +464,39 @@ def evaluate_pre_ship(diff_file: Path | None, strict: bool) -> CheckResult:
                 if pattern.search(added):
                     warnings_found.append(f"Debug marker ({label}) in {current_file} (diff line {line_no})")
 
+    if not skip_verify_cmd:
+        v_cmd = verify_cmd_override if verify_cmd_override is not None else str(cfg.get("verify_cmd", "")).strip()
+        if v_cmd:
+            v_timeout = int(cfg.get("verify_timeout", 120))
+            try:
+                vres = subprocess.run(
+                    v_cmd,
+                    shell=True,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=v_timeout,
+                    check=False,
+                )
+                if vres.returncode == 0:
+                    notes.append(f"[PASS] Verification command succeeded: {v_cmd}")
+                else:
+                    combined = (vres.stdout + "\n" + vres.stderr).strip()
+                    snippet = combined[:300] + ("..." if len(combined) > 300 else "")
+                    secrets_found.append(
+                        f"Verification command failed (exit {vres.returncode}): {snippet or '(no output)'}"
+                    )
+            except subprocess.TimeoutExpired:
+                secrets_found.append(f"Verification command timed out after {v_timeout}s: {v_cmd}")
+
     ok = not secrets_found and not (strict and warnings_found)
-    summary = (
-        f"OK: Pre-ship check passed ({len(secrets_found)} secret(s), {len(warnings_found)} warning(s))."
-        if ok
-        else ""
-    )
+    summary_parts = list(notes)
+    if ok:
+        summary_parts.append(
+            f"OK: Pre-ship check passed ({len(secrets_found)} issue(s), {len(warnings_found)} warning(s))."
+        )
+    summary = "\n".join(summary_parts) if ok else ""
     return CheckResult("pre_ship", ok, summary, errors=secrets_found, warnings=warnings_found)
 
 
@@ -489,20 +619,59 @@ def run_cleanup(dry_run: bool) -> int:
     return 0
 
 
+def run_init(force: bool, install_hook: bool) -> int:
+    """Bootstrap .specra/config.json, ensure .specra/ is gitignored, and optionally install hook."""
+    specra_dir = Path(".specra")
+    specra_dir.mkdir(parents=True, exist_ok=True)
+    cfg_path = specra_dir / "config.json"
+
+    if cfg_path.exists() and not force:
+        print(f"OK: Existing config preserved at '{cfg_path}' (pass --force to overwrite).")
+    else:
+        cfg = dict(DEFAULT_CONFIG)
+        cfg["verify_cmd"] = detect_verify_cmd()
+        cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+        print(f"OK: Wrote Specra config to '{cfg_path}' (verify_cmd={cfg['verify_cmd']!r}).")
+
+    gitignore = Path(".gitignore")
+    if gitignore.is_file():
+        lines = gitignore.read_text(encoding="utf-8").splitlines()
+        if ".specra/" not in [ln.strip() for ln in lines]:
+            existing = gitignore.read_text(encoding="utf-8")
+            sep = "" if not existing or existing.endswith("\n") else "\n"
+            gitignore.write_text(f"{existing}{sep}.specra/\n", encoding="utf-8")
+    else:
+        gitignore.write_text(".specra/\n", encoding="utf-8")
+
+    if install_hook:
+        return install_git_hook()
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build CLI argument parser for audit_workflow.py."""
     parser = argparse.ArgumentParser(
         description="Specra-Ship workflow audit tool (plan, scope, and pre-ship gates)."
     )
+    parser.add_argument("--init", action="store_true", help="Bootstrap .specra/config.json and .gitignore.")
+    parser.add_argument("--force", action="store_true", help="Overwrite existing .specra/config.json during --init.")
+    parser.add_argument("--config", type=Path, help="Path to config JSON (default: .specra/config.json).")
     parser.add_argument("--plan", type=Path, help="Path to PLAN.md (defaults to PLAN.md or .specra/PLAN.md).")
     parser.add_argument("--scope-check", "--scope", action="store_true", dest="scope_check", help="Verify changed files match Target Files in --plan.")
     parser.add_argument("--changed-files", help="Comma-separated changed file paths (overrides git diff for testing).")
     parser.add_argument("--allow-tests", action="store_true", help="Allow test files during --scope-check.")
-    parser.add_argument("--pre-ship", action="store_true", help="Scan added diff lines for secrets and debug markers.")
+    parser.add_argument("--pre-ship", action="store_true", help="Scan added diff lines, protected paths, blast-radius, and verify_cmd.")
     parser.add_argument("--diff-file", type=Path, help="Path to unified diff file (overrides git diff for testing).")
     parser.add_argument("--strict", action="store_true", help="Fail on any debug marker warnings during --pre-ship.")
+    parser.add_argument("--protected-path", action="append", dest="protected_paths", help="Override protected path glob(s).")
+    parser.add_argument("--allow-protected", action="store_true", help="Bypass protected path checks.")
+    parser.add_argument("--max-deleted-lines", type=int, help="Override max_deleted_lines blast-radius limit.")
+    parser.add_argument("--allow-blast-radius", action="store_true", help="Bypass blast-radius deleted lines limit.")
+    parser.add_argument("--verify-cmd", help="Shell command to run as verification gate during --pre-ship/--all.")
+    parser.add_argument("--skip-verify-cmd", action="store_true", help="Skip verify_cmd execution.")
     parser.add_argument("--all", action="store_true", help="Run --plan, --scope-check, and --pre-ship together.")
     parser.add_argument("--format", choices=("text", "json"), default="text", help="Output format (default: text).")
+    parser.add_argument("--json", action="store_const", const="json", dest="format", help="Alias for --format json.")
     parser.add_argument("--install-git-hook", action="store_true", help="Install idempotent Specra pre-commit git hook.")
     parser.add_argument("--uninstall-git-hook", action="store_true", help="Remove Specra block from pre-commit git hook.")
     parser.add_argument("--cleanup", action="store_true", help="Remove completed Specra plan/handoff artifacts.")
@@ -514,6 +683,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    if args.init:
+        return run_init(args.force, args.install_git_hook)
     if args.install_git_hook:
         return install_git_hook()
     if args.uninstall_git_hook:
@@ -521,13 +692,26 @@ def main(argv: list[str] | None = None) -> int:
     if args.cleanup:
         return run_cleanup(args.dry_run)
 
+    cfg, cfg_err = load_config(args.config)
+    if cfg is None:
+        return emit_results([CheckResult("config", False, "", errors=[cfg_err or "Invalid config."])], args.format)
+
     plan_path = resolve_plan_path(args.plan)
+    pre_ship_kwargs = dict(
+        config=cfg,
+        protected_overrides=args.protected_paths,
+        allow_protected=args.allow_protected,
+        max_deleted_override=args.max_deleted_lines,
+        allow_blast_radius=args.allow_blast_radius,
+        verify_cmd_override=args.verify_cmd,
+        skip_verify_cmd=args.skip_verify_cmd,
+    )
 
     if args.all:
         results = [
             evaluate_plan(plan_path),
             evaluate_scope(plan_path, args.changed_files, args.allow_tests),
-            evaluate_pre_ship(args.diff_file, args.strict),
+            evaluate_pre_ship(args.diff_file, args.strict, **pre_ship_kwargs),
         ]
         return emit_results(results, args.format)
 
@@ -535,7 +719,7 @@ def main(argv: list[str] | None = None) -> int:
         return emit_results([evaluate_scope(plan_path, args.changed_files, args.allow_tests)], args.format)
 
     if args.pre_ship:
-        return emit_results([evaluate_pre_ship(args.diff_file, args.strict)], args.format)
+        return emit_results([evaluate_pre_ship(args.diff_file, args.strict, **pre_ship_kwargs)], args.format)
 
     if args.plan:
         return emit_results([evaluate_plan(plan_path)], args.format)

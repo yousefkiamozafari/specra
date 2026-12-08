@@ -15,7 +15,7 @@ Specra follows the open `SKILL.md` standard with zero external Python dependenci
 
 | Skill | Slug | Problem Solved | Deterministic Script |
 | --- | --- | --- | --- |
-| **Specra-Ship** | `specra-ship` | Prevents blind edits, scope drift, `.env`/secret leaks, and debug leftovers | `skills/specra-ship/scripts/audit_workflow.py` |
+| **Specra-Ship** | `specra-ship` | `.specra/config.json` `--init`, protected paths, blast-radius, `--verify-cmd`, scope & secret gates | `skills/specra-ship/scripts/audit_workflow.py` |
 | **Specra-Handoff** | `specra-handoff` | Captures plan progress, categorized git state, and validated next actions | `skills/specra-handoff/scripts/generate_handoff.py` |
 | **Specra-Debug** | `specra-debug` | Proof-of-Fix `--repro-cmd` gate, safe git `--checkpoint`/`--rollback`, and anti-loop circuit-breaker | `skills/specra-debug/scripts/debug_session.py` |
 
@@ -145,6 +145,9 @@ Clone or copy the `skills/` directories into your agent's skills path:
 All scripts resolve relative to their skill directory (`<skill_dir>`):
 
 ```bash
+# 0. One-step project bootstrap (.specra/config.json + .gitignore + pre-commit hook)
+python <skill_dir>/scripts/audit_workflow.py --init --install-git-hook
+
 # 1. Validate PLAN.md before coding
 python <skill_dir>/scripts/audit_workflow.py --plan PLAN.md
 
