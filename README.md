@@ -172,6 +172,10 @@ python <skill_dir>/scripts/debug_session.py --rollback --bug cache-race --dry-ru
 python <skill_dir>/scripts/debug_session.py --verify-close --bug cache-race
 ```
 
+## Team CI / GitHub Actions
+
+Drop [examples/github-actions/specra-pr-guard.yml](examples/github-actions/specra-pr-guard.yml) into your repository's `.github/workflows/` directory to enforce `--pre-ship --json` (protected paths, blast-radius, secrets, `.env` leaks, and optional `verify_cmd` from `.specra/config.json`) on every Pull Request with zero `pip` installs.
+
 ## Repository Validation
 
 Run all skill metadata checks, relative link checks, vendor-neutrality checks, and unit tests:

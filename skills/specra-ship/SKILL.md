@@ -69,7 +69,7 @@ Optional flags when appropriate:
 - `--strict`: Causes `--pre-ship` to exit `1` on any debug warning (`TODO`, `FIXME`, `XXX`, `HACK`, `debugger`, or production `print(` / `console.log(`).
 - `--verify-cmd "<cmd>"` / `--skip-verify-cmd`: Runs your test/linter command (or `verify_cmd` from `.specra/config.json`) during `--pre-ship`/`--all`.
 - `--allow-protected` / `--allow-blast-radius`: Explicit bypasses when intentionally modifying protected paths or exceeding `max_deleted_lines`.
-- `--format json` / `--json`: Emits structured `{"status", "checks", "errors", "warnings"}` JSON output.
+- `--format json` / `--json`: Emits structured `{"skill", "status", "next_action", "checks", "errors", "warnings"}` JSON output. Non-zero exits also print `Next Action:` hints in text mode.
 - `--install-git-hook` / `--uninstall-git-hook`: Idempotently installs or removes a cross-platform `pre-commit` hook running `--pre-ship`.
 - `--cleanup` (with `--dry-run`): Safely removes completed `PLAN.md` / `HANDOFF.md` artifacts (root or `.specra/`) without touching source files.
 - `.specra/**` internal artifacts are automatically excluded from scope drift, and `--plan` resolves `./PLAN.md` or `.specra/PLAN.md` when omitted.

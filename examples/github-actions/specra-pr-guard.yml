@@ -1,0 +1,24 @@
+name: Specra PR Guard
+
+on:
+  pull_request:
+
+jobs:
+  specra-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run Specra Pre-Ship Guardrail
+        run: |
+          # Reads .specra/config.json (protected_paths, max_deleted_lines, verify_cmd) if present.
+          # To run a custom test command directly, append: --verify-cmd "pytest"
+          python skills/specra-ship/scripts/audit_workflow.py --pre-ship --json

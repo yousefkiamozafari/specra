@@ -4,6 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
+import io
+import json
 import re
 import shutil
 import subprocess
@@ -426,23 +429,54 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--evidence", help="Observed command/test output for this attempt.")
     parser.add_argument("--verify-close", action="store_true", help="Verify evidence and proof-of-fix before closing.")
     parser.add_argument("--purge", action="store_true", help="Delete the active debug log instead of archiving on --verify-close.")
+    parser.add_argument("--json", action="store_true", dest="json_output", help="Emit structured JSON output to stdout.")
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
+def derive_debug_next_action(rc: int, slug: str, anti_loop: bool, repro_cmd: str | None) -> str:
+    """Return a deterministic Next Action hint for Specra-Debug."""
+    if rc == 2:
+        return (
+            f"Run '--rollback --bug {slug} --dry-run' to inspect/restore edits, "
+            "then form a new root-cause hypothesis."
+        )
+    if anti_loop:
+        return "Halt patching the same file(s); re-isolate data flow and test a new hypothesis."
+    if rc != 0:
+        if repro_cmd:
+            return f"Fix the failing repro command ('{repro_cmd}') or complete missing sections, then re-run --verify-close."
+        return "Complete missing evidence sections and ensure a passing attempt before --verify-close."
+    return "Continue debugging or run --verify-close when fixed."
 
-    raw_slug = args.bug if args.bug else (args.init if args.init else DEFAULT_SLUG)
-    slug = sanitize_slug(raw_slug)
-    session_file = resolve_session_file(args.state_file, slug)
 
+def count_consecutive_fails(session_file: Path) -> int:
+    """Count trailing consecutive failed attempts in session_file."""
+    if not session_file.is_file():
+        return 0
+    sections = parse_sections(session_file.read_text(encoding="utf-8", errors="replace"))
+    results = [
+        m.group(1).lower()
+        for line in sections.get("Attempt Log", [])
+        for m in [ATTEMPT_RESULT_RE.search(line)]
+        if m
+    ]
+    consec = 0
+    for r in reversed(results):
+        if r == "fail":
+            consec += 1
+        else:
+            break
+    return consec
+
+
+def dispatch_debug_action(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, slug: str, session_file: Path
+) -> int:
+    """Execute the requested debug_session subcommand and return its exit code."""
     if args.init is not None:
         return init_session(slug, session_file, args.repro_cmd, args.timeout, args.checkpoint)
-
     if args.rollback:
         return rollback_session(session_file, args.dry_run)
-
     if args.checkpoint:
         if not session_file.is_file():
             print(f"ERROR: Debug session file not found: {session_file}", file=sys.stderr)
@@ -454,22 +488,62 @@ def main(argv: list[str] | None = None) -> int:
         upsert_metadata(session_file, cp_meta)
         print(f"OK: Saved git checkpoint to '{session_file}'.")
         return 0
-
     if args.record_failure:
         if not (args.hypothesis and args.evidence):
             parser.error("--record-failure requires --hypothesis and --evidence")
         return log_attempt(session_file, args.hypothesis, "fail", args.evidence)
-
     if args.log_attempt:
         if not (args.hypothesis and args.result and args.evidence):
             parser.error("--log-attempt requires --hypothesis, --result, and --evidence")
         return log_attempt(session_file, args.hypothesis, args.result, args.evidence)
-
     if args.verify_close:
         return verify_close(session_file, slug, args.purge, args.repro_cmd, args.timeout)
-
     parser.print_help()
     return 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    raw_slug = args.bug if args.bug else (args.init if args.init else DEFAULT_SLUG)
+    slug = sanitize_slug(raw_slug)
+    session_file = resolve_session_file(args.state_file, slug)
+
+    if not args.json_output:
+        rc = dispatch_debug_action(parser, args, slug, session_file)
+        if rc != 0:
+            meta = read_metadata(session_file.read_text(encoding="utf-8", errors="replace")) if session_file.is_file() else {}
+            hint = derive_debug_next_action(rc, slug, False, meta.get("Repro Command"))
+            print(f"Next Action: {hint}", file=sys.stderr)
+        return rc
+
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        rc = dispatch_debug_action(parser, args, slug, session_file)
+
+    captured = buf.getvalue()
+    meta = read_metadata(session_file.read_text(encoding="utf-8", errors="replace")) if session_file.is_file() else {}
+    consec_fails = count_consecutive_fails(session_file)
+    anti_loop = "[ANTI-LOOP WARNING]" in captured
+    repro_cmd = args.repro_cmd or meta.get("Repro Command")
+    status = "blocked" if rc == 2 else ("pass" if rc == 0 else "fail")
+    payload = {
+        "skill": "specra-debug",
+        "status": status,
+        "exit_code": rc,
+        "bug": slug,
+        "state_file": str(session_file),
+        "consecutive_failures": consec_fails,
+        "circuit_breaker_tripped": rc == 2 or consec_fails >= CONSECUTIVE_FAIL_LIMIT,
+        "anti_loop_warning": anti_loop,
+        "repro_cmd": repro_cmd,
+        "checkpoint": meta.get("Checkpoint HEAD"),
+        "next_action": derive_debug_next_action(rc, slug, anti_loop, repro_cmd),
+        "messages": [ln for ln in captured.splitlines() if ln.strip()],
+    }
+    print(json.dumps(payload, indent=2))
+    return rc
 
 
 if __name__ == "__main__":

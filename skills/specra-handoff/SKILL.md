@@ -34,7 +34,7 @@ Resolve `<skill_dir>` as the directory containing this `SKILL.md` file. **Never*
 ## The 2-Step Handoff Workflow
 
 ### Step 1: Generate the Cross-Skill Snapshot
-Run the snapshot generator (use `--dry-run` to preview stdout, `--compact` to trim large diffs, `--max-tokens <N>` to set budget, or `--include-noise` to include lockfiles/internal files):
+Run the snapshot generator (use `--dry-run` to preview stdout, `--compact` to trim large diffs, `--max-tokens <N>` to set budget, `--include-noise` to include lockfiles/internal files, or `--json` for structured `skill`, `status`, `estimated_tokens`, `next_action`, and `resume_prompt` output):
 
 ```bash
 python <skill_dir>/scripts/generate_handoff.py --output HANDOFF.md

@@ -225,9 +225,9 @@ def collect_git_snapshot(include_noise: bool = False, compact: bool = False) -> 
 
     status_res = run_git(["status", "--porcelain", "-uall"])
     if status_res.returncode == 0:
-        git_status, primary_files, _ = format_categorized_status(status_res.stdout, include_noise)
+        git_status, primary_files, omitted_noise = format_categorized_status(status_res.stdout, include_noise)
     else:
-        git_status, primary_files = "(unable to read git status)", []
+        git_status, primary_files, omitted_noise = "(unable to read git status)", [], []
 
     commit_limit = "3" if compact else "5"
     diff_stat = query(["diff", "--stat"], "(no unstaged diff)")
@@ -242,6 +242,7 @@ def collect_git_snapshot(include_noise: bool = False, compact: bool = False) -> 
         "git_status": git_status,
         "diff_stat": diff_stat,
         "primary_files": primary_files,
+        "omitted_noise_count": len(omitted_noise),
     }
 
 
@@ -271,8 +272,8 @@ def build_resume_prompt(
 
 def render_handoff(
     plan_path: Path | None, include_noise: bool = False, compact: bool = False
-) -> tuple[str, int]:
-    """Render the handoff Markdown and return (rendered_text, estimated_tokens)."""
+) -> tuple[str, int, dict[str, object]]:
+    """Render the handoff Markdown and return (rendered_text, estimated_tokens, meta)."""
     template = TEMPLATE_PATH.read_text(encoding="utf-8", errors="replace")
     snapshot = collect_git_snapshot(include_noise=include_noise, compact=compact)
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -300,18 +301,45 @@ def render_handoff(
     )
     tokens = estimate_tokens(draft)
     final_text = draft.replace("**Estimated Tokens:** ~0 tokens", f"**Estimated Tokens:** ~{tokens} tokens", 1)
-    return final_text, estimate_tokens(final_text)
+    meta = {
+        "active_debug_count": len(debug_items),
+        "omitted_noise_count": int(snapshot.get("omitted_noise_count", 0)),
+        "resume_prompt": resume_prompt,
+    }
+    return final_text, estimate_tokens(final_text), meta
 
 
-def validate_handoff(handoff_path: Path) -> int:
+def validate_handoff(handoff_path: Path, json_output: bool = False, max_tokens: int = DEFAULT_MAX_TOKENS) -> int:
     """Validate HANDOFF.md completeness, absence of placeholders, and token budget."""
     if not handoff_path.is_file():
-        print(f"ERROR: Handoff file not found: {handoff_path}", file=sys.stderr)
+        if json_output:
+            print(json.dumps({
+                "skill": "specra-handoff", "status": "fail", "exit_code": 1,
+                "output_file": str(handoff_path), "estimated_tokens": 0,
+                "max_tokens": max_tokens, "token_budget_exceeded": False,
+                "active_debug_count": 0, "omitted_noise_count": 0,
+                "next_action": f"Run generate_handoff.py --output {handoff_path} to create it.",
+                "resume_prompt": "",
+            }, indent=2))
+        else:
+            print(f"ERROR: Handoff file not found: {handoff_path}", file=sys.stderr)
+            print(f"Next Action: Run generate_handoff.py --output {handoff_path} to create it.", file=sys.stderr)
         return 1
 
     content = handoff_path.read_text(encoding="utf-8", errors="replace")
     if not content.strip():
-        print(f"ERROR: Handoff file is empty: {handoff_path}", file=sys.stderr)
+        if json_output:
+            print(json.dumps({
+                "skill": "specra-handoff", "status": "fail", "exit_code": 1,
+                "output_file": str(handoff_path), "estimated_tokens": 0,
+                "max_tokens": max_tokens, "token_budget_exceeded": False,
+                "active_debug_count": 0, "omitted_noise_count": 0,
+                "next_action": f"Re-generate {handoff_path} and fill in decision sections.",
+                "resume_prompt": "",
+            }, indent=2))
+        else:
+            print(f"ERROR: Handoff file is empty: {handoff_path}", file=sys.stderr)
+            print(f"Next Action: Re-generate {handoff_path} and fill in decision sections.", file=sys.stderr)
         return 1
 
     lines = content.splitlines()
@@ -344,15 +372,41 @@ def validate_handoff(handoff_path: Path) -> int:
                 errors.append(f"Line {idx}: Found placeholder '{label}'")
 
     est_tokens = max(1, len(content.split()) * 4 // 3)
-    if est_tokens > DEFAULT_MAX_TOKENS:
+    over_budget = est_tokens > max_tokens
+
+    if json_output:
+        status = "fail" if errors else ("warn" if over_budget else "pass")
+        next_action = (
+            "Fill in missing sections or remove TODO/TBD placeholders and re-run --validate."
+            if errors
+            else ("Re-run with --compact to trim size." if over_budget else "Handoff validated; ready to resume.")
+        )
+        print(json.dumps({
+            "skill": "specra-handoff",
+            "status": status,
+            "exit_code": 1 if errors else 0,
+            "output_file": str(handoff_path),
+            "estimated_tokens": est_tokens,
+            "max_tokens": max_tokens,
+            "token_budget_exceeded": over_budget,
+            "active_debug_count": 0,
+            "omitted_noise_count": 0,
+            "next_action": next_action,
+            "resume_prompt": "",
+        }, indent=2))
+        return 1 if errors else 0
+
+    if over_budget:
         print(
-            f"WARNING: Estimated token count ({est_tokens}) exceeds {DEFAULT_MAX_TOKENS} token budget.",
+            f"WARNING: Estimated token count ({est_tokens}) exceeds {max_tokens} token budget.",
             file=sys.stderr,
         )
+        print("Next Action: Re-run generate_handoff.py with --compact to reduce token count.", file=sys.stderr)
 
     if errors:
         for err in errors:
             print(f"ERROR: {err}", file=sys.stderr)
+        print("Next Action: Fill in missing sections or remove TODO/TBD placeholders and re-run --validate.", file=sys.stderr)
         return 1
 
     print(f"OK: Handoff '{handoff_path}' passed validation (~{est_tokens} tokens).")
@@ -369,6 +423,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS, help="Token budget warning threshold (default: 1500).")
     parser.add_argument("--compact", action="store_true", help="Trim verbose diff/commit listings for smaller token footprint.")
     parser.add_argument("--include-noise", action="store_true", help="Include lockfiles and .specra/** in primary working tree status.")
+    parser.add_argument("--json", action="store_true", dest="json_output", help="Emit structured JSON output to stdout.")
     return parser
 
 
@@ -376,23 +431,49 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     if args.validate is not None:
-        return validate_handoff(args.validate)
+        return validate_handoff(args.validate, json_output=args.json_output, max_tokens=args.max_tokens)
 
-    rendered, est_tokens = render_handoff(
+    rendered, est_tokens, meta = render_handoff(
         args.plan, include_noise=args.include_noise, compact=args.compact
     )
-    if est_tokens > args.max_tokens:
+    over_budget = est_tokens > args.max_tokens
+
+    if not args.dry_run:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(rendered, encoding="utf-8")
+
+    if args.json_output:
+        next_action = (
+            f"Re-run with --compact to trim output below {args.max_tokens} tokens."
+            if over_budget
+            else f"Fill decision sections and run --validate {args.output}."
+        )
+        print(json.dumps({
+            "skill": "specra-handoff",
+            "status": "warn" if over_budget else "pass",
+            "exit_code": 0,
+            "output_file": None if args.dry_run else str(args.output),
+            "estimated_tokens": est_tokens,
+            "max_tokens": args.max_tokens,
+            "token_budget_exceeded": over_budget,
+            "active_debug_count": meta["active_debug_count"],
+            "omitted_noise_count": meta["omitted_noise_count"],
+            "next_action": next_action,
+            "resume_prompt": meta["resume_prompt"],
+        }, indent=2))
+        return 0
+
+    if over_budget:
         print(
             f"[WARN] Token budget exceeded (~{est_tokens} > {args.max_tokens} tokens). Consider --compact.",
             file=sys.stderr,
         )
+        print("Next Action: Re-run with --compact to trim verbose diff/commit output.", file=sys.stderr)
 
     if args.dry_run:
         print(rendered)
         return 0
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(rendered, encoding="utf-8")
     print(f"OK: Wrote handoff snapshot to '{args.output}' (~{est_tokens} tokens).")
     return 0
 

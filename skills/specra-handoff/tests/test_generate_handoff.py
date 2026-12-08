@@ -219,6 +219,31 @@ class TestGenerateHandoff(unittest.TestCase):
             self.assertEqual(r_inc.returncode, 0, r_inc.stdout + r_inc.stderr)
             self.assertNotIn("Omitted", r_inc.stdout)
 
+    def test_v17_json_contract_and_next_action_hints(self) -> None:
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            out_file = repo / "HANDOFF.md"
+            r_warn = run_handoff("--output", str(out_file), "--max-tokens", "10", "--json", cwd=repo)
+            self.assertEqual(r_warn.returncode, 0, r_warn.stdout + r_warn.stderr)
+            p_warn = json.loads(r_warn.stdout)
+            self.assertEqual(p_warn["skill"], "specra-handoff")
+            self.assertEqual(p_warn["status"], "warn")
+            self.assertEqual(p_warn["exit_code"], 0)
+            self.assertTrue(p_warn["token_budget_exceeded"])
+            self.assertIn("--compact", p_warn["next_action"])
+            self.assertIn("resume_prompt", p_warn)
+
+            bad = repo / "BAD.md"
+            bad.write_text("## Current Objective\nTBD\n", encoding="utf-8")
+            r_fail = run_handoff("--validate", str(bad), "--json", cwd=repo)
+            self.assertEqual(r_fail.returncode, 1)
+            p_fail = json.loads(r_fail.stdout)
+            self.assertEqual(p_fail["skill"], "specra-handoff")
+            self.assertEqual(p_fail["status"], "fail")
+            self.assertEqual(p_fail["exit_code"], 1)
+            self.assertTrue(p_fail["next_action"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -267,6 +267,31 @@ class TestDebugSession(unittest.TestCase):
             self.assertIn("[ANTI-LOOP WARNING]", out)
             self.assertIn("app.py", out)
 
+    def test_v17_json_contract_and_next_action_hints(self) -> None:
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            r_init = run_debug("--init", "--bug", "json-bug", "--json", cwd=repo)
+            self.assertEqual(r_init.returncode, 0, r_init.stdout + r_init.stderr)
+            p_init = json.loads(r_init.stdout)
+            self.assertEqual(p_init["skill"], "specra-debug")
+            self.assertEqual(p_init["status"], "pass")
+            self.assertEqual(p_init["exit_code"], 0)
+            self.assertEqual(p_init["bug"], "json-bug")
+            self.assertFalse(p_init["circuit_breaker_tripped"])
+            self.assertIn("next_action", p_init)
+
+            run_debug("--log-attempt", "--bug", "json-bug", "--hypothesis", "H1", "--result", "fail", "--evidence", "E1", cwd=repo)
+            r_cb = run_debug("--log-attempt", "--bug", "json-bug", "--hypothesis", "H2", "--result", "fail", "--evidence", "E2", "--json", cwd=repo)
+            self.assertEqual(r_cb.returncode, 2)
+            p_cb = json.loads(r_cb.stdout)
+            self.assertEqual(p_cb["skill"], "specra-debug")
+            self.assertEqual(p_cb["status"], "blocked")
+            self.assertEqual(p_cb["exit_code"], 2)
+            self.assertTrue(p_cb["circuit_breaker_tripped"])
+            self.assertEqual(p_cb["consecutive_failures"], 2)
+            self.assertIn("--rollback", p_cb["next_action"])
+
 
 if __name__ == "__main__":
     unittest.main()

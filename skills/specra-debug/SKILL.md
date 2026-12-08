@@ -45,6 +45,7 @@ Resolve `<skill_dir>` as the directory containing this `SKILL.md` file (e.g., `$
   python <skill_dir>/scripts/debug_session.py --rollback --bug <bug-slug>
   ```
 - **If `--verify-close` exits non-zero:** Complete missing evidence (`Symptom & Reproduction Command`, `Confirmed Root Cause`, `Regression Test`) or ensure `--repro-cmd` exits `0`.
+- **Machine-Readable Output (`--json`) & Self-Healing:** Pass `--json` to any command for structured JSON (`skill`, `status`, `exit_code`, `circuit_breaker_tripped`, `next_action`). Non-zero exits also print `Next Action:` remediation steps.
 
 ## Anti-Rationalization Rules
 

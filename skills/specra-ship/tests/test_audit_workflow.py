@@ -486,6 +486,28 @@ class TestV15ConfigAndGuardrails(unittest.TestCase):
             r_skip = run_audit("--pre-ship", "--verify-cmd", fail_cmd, "--skip-verify-cmd", cwd=repo)
             self.assertEqual(r_skip.returncode, 0, r_skip.stdout + r_skip.stderr)
 
+    def test_v17_json_contract_next_action_and_pr_guard_template(self) -> None:
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = Path(tmp) / "PLAN.md"
+            plan.write_text("## Objective\nFix.\n", encoding="utf-8")
+            r_text = run_audit("--plan", str(plan))
+            self.assertEqual(r_text.returncode, 1)
+            self.assertIn("Next Action:", r_text.stdout + r_text.stderr)
+
+            r_json = run_audit("--plan", str(plan), "--json")
+            self.assertEqual(r_json.returncode, 1)
+            payload = json.loads(r_json.stdout)
+            self.assertEqual(payload["skill"], "specra-ship")
+            self.assertEqual(payload["status"], "fail")
+            self.assertTrue(payload["next_action"])
+
+        pr_guard = Path(__file__).resolve().parents[3] / "examples" / "github-actions" / "specra-pr-guard.yml"
+        self.assertTrue(pr_guard.is_file(), "Missing examples/github-actions/specra-pr-guard.yml")
+        yml_text = pr_guard.read_text(encoding="utf-8")
+        self.assertIn("pull_request", yml_text)
+        self.assertIn("audit_workflow.py --pre-ship", yml_text)
+
 
 if __name__ == "__main__":
     unittest.main()

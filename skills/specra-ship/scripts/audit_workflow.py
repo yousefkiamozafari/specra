@@ -500,13 +500,42 @@ def evaluate_pre_ship(
     return CheckResult("pre_ship", ok, summary, errors=secrets_found, warnings=warnings_found)
 
 
+def derive_ship_next_action(results: list[CheckResult]) -> str:
+    """Return a deterministic Next Action hint based on audit_workflow results."""
+    all_errors = [err for r in results for err in r.errors]
+    if not all_errors:
+        all_warnings = [w for r in results for w in r.warnings]
+        if all_warnings:
+            return "Clean up debug warnings or run with --strict to enforce zero warnings."
+        return "Ready to commit and ship."
+
+    joined = "\n".join(all_errors)
+    if "Protected Path Modified:" in joined:
+        return "Revert protected file edits or re-run with --allow-protected if intentional."
+    if "Blast-Radius Exceeded:" in joined:
+        return "Split large deletions into smaller PRs or pass --allow-blast-radius if intentional."
+    if "Verification command failed" in joined or "Verification command timed out" in joined:
+        return "Fix the failing tests/linter reported by --verify-cmd and re-run."
+    if "Secret pattern" in joined or "High-entropy" in joined or "Blocked .env" in joined:
+        return "Remove leaked credentials/.env files or mark test fixtures with '# specra:ignore-secret'."
+    if "Scope drift detected" in joined:
+        return "Revert unlisted files, add them to Target Files in PLAN.md, or pass --allow-tests."
+    for r in results:
+        if r.name == "plan" and not r.ok:
+            return "Add missing sections or replace TODO/TBD placeholders in PLAN.md and re-run --plan."
+    return "Resolve the reported errors above and re-run."
+
+
 def emit_results(results: list[CheckResult], output_format: str) -> int:
     """Emit text or JSON output and return 0 if all checks passed, else 1."""
     overall_ok = all(r.ok for r in results)
+    next_action = derive_ship_next_action(results)
 
     if output_format == "json":
         payload = {
+            "skill": "specra-ship",
             "status": "pass" if overall_ok else "fail",
+            "next_action": next_action,
             "checks": {
                 r.name: {"ok": r.ok, "errors": r.errors, "warnings": r.warnings}
                 for r in results
@@ -525,6 +554,9 @@ def emit_results(results: list[CheckResult], output_format: str) -> int:
             print(f"{prefix}{err}", file=sys.stderr)
         if r.ok and r.summary:
             print(r.summary)
+
+    if not overall_ok:
+        print(f"Next Action: {next_action}", file=sys.stderr)
 
     return 0 if overall_ok else 1
 
