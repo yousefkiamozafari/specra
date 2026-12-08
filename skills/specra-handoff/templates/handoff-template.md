@@ -2,6 +2,12 @@
 
 **Generated:** {timestamp}
 **Branch:** {branch}
+**Estimated Tokens:** ~{est_tokens} tokens
+
+## Resume Prompt
+```text
+{resume_prompt}
+```
 
 ## Current Objective
 <!-- Fill in: 1-2 sentences describing the exact goal of this session. -->
@@ -17,6 +23,12 @@
 
 ## Plan Progress
 {plan_progress}
+
+## Active Debug Sessions
+{active_debug}
+
+## Active Guardrails
+{config_summary}
 
 ## Recent Commits
 ```text

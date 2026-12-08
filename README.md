@@ -16,7 +16,7 @@ Specra follows the open `SKILL.md` standard with zero external Python dependenci
 | Skill | Slug | Problem Solved | Deterministic Script |
 | --- | --- | --- | --- |
 | **Specra-Ship** | `specra-ship` | `.specra/config.json` `--init`, protected paths, blast-radius, `--verify-cmd`, scope & secret gates | `skills/specra-ship/scripts/audit_workflow.py` |
-| **Specra-Handoff** | `specra-handoff` | Captures plan progress, categorized git state, and validated next actions | `skills/specra-handoff/scripts/generate_handoff.py` |
+| **Specra-Handoff** | `specra-handoff` | Cross-skill state sync (`PLAN.md` + debug + config), copy-ready resume prompt & token budget | `skills/specra-handoff/scripts/generate_handoff.py` |
 | **Specra-Debug** | `specra-debug` | Proof-of-Fix `--repro-cmd` gate, safe git `--checkpoint`/`--rollback`, and anti-loop circuit-breaker | `skills/specra-debug/scripts/debug_session.py` |
 
 ## See It in Action
@@ -161,8 +161,8 @@ python <skill_dir>/scripts/audit_workflow.py --pre-ship --strict
 python <skill_dir>/scripts/audit_workflow.py --install-git-hook
 python <skill_dir>/scripts/audit_workflow.py --cleanup --dry-run
 
-# 4. Generate and validate HANDOFF.md
-python <skill_dir>/scripts/generate_handoff.py --output HANDOFF.md
+# 4. Generate and validate HANDOFF.md (syncs PLAN.md, active debug logs, and config)
+python <skill_dir>/scripts/generate_handoff.py --output HANDOFF.md --compact
 python <skill_dir>/scripts/generate_handoff.py --validate HANDOFF.md
 
 # 5. Track a debugging session with Proof-of-Fix, safe git rollback, and 2-fail circuit-breaker

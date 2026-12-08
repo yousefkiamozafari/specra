@@ -33,14 +33,17 @@ Resolve `<skill_dir>` as the directory containing this `SKILL.md` file. **Never*
 
 ## The 2-Step Handoff Workflow
 
-### Step 1: Generate the Deterministic Snapshot
-Run the snapshot generator (use `--dry-run` first if you want to preview stdout before writing):
+### Step 1: Generate the Cross-Skill Snapshot
+Run the snapshot generator (use `--dry-run` to preview stdout, `--compact` to trim large diffs, `--max-tokens <N>` to set budget, or `--include-noise` to include lockfiles/internal files):
 
 ```bash
 python <skill_dir>/scripts/generate_handoff.py --output HANDOFF.md
 ```
 
-The script renders [templates/handoff-template.md](templates/handoff-template.md) with live `git` branch, last 5 commits, categorized `git status`, `git diff --stat`, and `PLAN.md` (or `.specra/PLAN.md`) task progress. Outside a git repository, it falls back cleanly to `"Not a git repository"`.
+The script renders [templates/handoff-template.md](templates/handoff-template.md) with:
+- A copy-ready `## Resume Prompt` and `~<N> tokens` estimate.
+- `PLAN.md` / `.specra/PLAN.md` task progress, active `.specra/debug/*.md` sessions, and `.specra/config.json` guardrails.
+- Categorized `git status` (filtering lockfiles and `.specra/**` noise by default) and `git diff --stat`. Outside git, it falls back cleanly to `"Not a git repository"`.
 
 - **If exit code is `1`:** Inspect stderr for invalid `--output` path or permission errors, resolve the path issue, and re-run until exit code `0`.
 

@@ -122,6 +122,103 @@ class TestGenerateHandoff(unittest.TestCase):
             self.assertIn("WARNING", res_big.stdout + res_big.stderr)
             self.assertIn("1500", res_big.stdout + res_big.stderr)
 
+    def test_cross_skill_sync_debug_plan_and_config(self) -> None:
+        import json
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, capture_output=True)
+            (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+            (repo / "app.py").write_text("x = 2\n", encoding="utf-8")
+
+            (repo / ".specra" / "debug" / "archive").mkdir(parents=True)
+            (repo / ".specra" / "PLAN.md").write_text(
+                "## Objective\nShip JWT.\n\n## Tasks\n- [x] Step 1\n- [ ] Step 2: Implement JWT\n- [ ] Step 3: Tests\n",
+                encoding="utf-8",
+            )
+            (repo / ".specra" / "config.json").write_text(
+                json.dumps({"verify_cmd": "pytest", "max_deleted_lines": 200, "protected_paths": ["Dockerfile*"]}),
+                encoding="utf-8",
+            )
+            (repo / ".specra" / "debug" / "auth-bug.md").write_text(
+                "# Debug Session: auth-bug\n\n"
+                "Repro Command: pytest tests/test_auth.py\n"
+                "Checkpoint HEAD: abc123456789\n\n"
+                "## Bug Slug\nauth-bug\n\n"
+                "## Attempt Log\n"
+                "- **Attempt 1** [2026-12-08] | **Result:** `fail` | **Hypothesis:** Bad secret | **Evidence:** 401\n"
+                "- **Attempt 2** [2026-12-08] | **Result:** `fail` | **Hypothesis:** Clock skew | **Evidence:** 401\n",
+                encoding="utf-8",
+            )
+            (repo / ".specra" / "debug" / "archive" / "20261208-old.md").write_text(
+                "# Debug Session: old-bug\n\n## Bug Slug\nold-bug\n",
+                encoding="utf-8",
+            )
+
+            res = run_handoff("--dry-run", cwd=repo)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("## Active Debug Sessions", res.stdout)
+            self.assertIn("auth-bug", res.stdout)
+            self.assertIn("CIRCUIT BREAKER", res.stdout)
+            self.assertIn("pytest tests/test_auth.py", res.stdout)
+            self.assertIn("abc1234", res.stdout)
+            self.assertNotIn("old-bug", res.stdout)
+            self.assertIn("Completed 1 / 3 tasks", res.stdout)
+            self.assertIn("Step 2: Implement JWT", res.stdout)
+            self.assertIn("verify_cmd=`pytest`", res.stdout)
+            self.assertIn("max_deleted_lines=200", res.stdout)
+
+    def test_resume_prompt_token_budget_warning_and_compact(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, capture_output=True)
+            for i in range(15):
+                (repo / f"mod_{i}.py").write_text(f"val = {i}\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+            for i in range(15):
+                (repo / f"mod_{i}.py").write_text(f"val = {i + 100}\n", encoding="utf-8")
+
+            out_file = repo / "HANDOFF.md"
+            res = run_handoff("--output", str(out_file), "--max-tokens", "10", "--compact", cwd=repo)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            combined = res.stdout + res.stderr
+            self.assertIn("[WARN] Token budget exceeded", combined)
+            self.assertIn("tokens)", combined)
+            content = out_file.read_text(encoding="utf-8")
+            self.assertIn("## Resume Prompt", content)
+            self.assertIn("tokens", content)
+
+    def test_noise_filtering_excludes_lockfiles_and_dot_specra_unless_included(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, capture_output=True)
+            (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+            (repo / "package-lock.json").write_text("{}\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+
+            (repo / "app.py").write_text("x = 2\n", encoding="utf-8")
+            (repo / "package-lock.json").write_text('{"v": 2}\n', encoding="utf-8")
+            (repo / ".specra").mkdir()
+            (repo / ".specra" / "PLAN.md").write_text("## Tasks\n- [ ] Do work\n", encoding="utf-8")
+
+            r_default = run_handoff("--dry-run", cwd=repo)
+            self.assertEqual(r_default.returncode, 0, r_default.stdout + r_default.stderr)
+            self.assertIn("Omitted 2 noisy/lockfile(s):", r_default.stdout)
+            self.assertIn("app.py", r_default.stdout)
+
+            r_inc = run_handoff("--dry-run", "--include-noise", cwd=repo)
+            self.assertEqual(r_inc.returncode, 0, r_inc.stdout + r_inc.stderr)
+            self.assertNotIn("Omitted", r_inc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
