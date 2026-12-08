@@ -148,6 +148,125 @@ class TestDebugSession(unittest.TestCase):
             self.assertEqual(r_purge.returncode, 0, r_purge.stdout + r_purge.stderr)
             self.assertFalse(default_file.exists())
 
+    def test_repro_cmd_proof_of_fix_blocks_and_passes_on_verify_close(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            flag = repo / "flag.txt"
+            flag.write_text("bad", encoding="utf-8")
+            repro = f'"{sys.executable}" -c "import sys; sys.exit(0 if open(\'flag.txt\').read().strip() == \'fixed\' else 1)"'
+
+            r_init = run_debug("--init", "--bug", "repro-test", "--repro-cmd", repro, cwd=repo)
+            self.assertEqual(r_init.returncode, 1, r_init.stdout + r_init.stderr)
+            session_file = repo / ".specra" / "debug" / "repro-test.md"
+            self.assertTrue(session_file.is_file())
+            content = session_file.read_text(encoding="utf-8")
+            self.assertIn("Repro Command:", content)
+
+            # Fill root cause & regression test + log pass while flag.txt is STILL "bad"
+            content = content.replace("## Confirmed Root Cause\nTBD", "## Confirmed Root Cause\nBad flag value")
+            content = content.replace("## Regression Test\nTBD", "## Regression Test\nVerified via repro_cmd")
+            session_file.write_text(content, encoding="utf-8")
+            run_debug(
+                "--log-attempt",
+                "--bug",
+                "repro-test",
+                "--hypothesis",
+                "Check flag",
+                "--result",
+                "pass",
+                "--evidence",
+                "Claimed pass",
+                cwd=repo,
+            )
+
+            # --verify-close MUST re-run repro_cmd and BLOCK closure since flag.txt is "bad"
+            r_block = run_debug("--verify-close", "--bug", "repro-test", cwd=repo)
+            self.assertNotEqual(r_block.returncode, 0)
+            self.assertTrue(session_file.is_file())
+
+            # Fix flag.txt and log passing attempt -> --verify-close succeeds & archives
+            flag.write_text("fixed", encoding="utf-8")
+            run_debug(
+                "--log-attempt",
+                "--bug",
+                "repro-test",
+                "--hypothesis",
+                "Set flag to fixed",
+                "--result",
+                "pass",
+                "--evidence",
+                "flag.txt updated",
+                cwd=repo,
+            )
+            r_ok = run_debug("--verify-close", "--bug", "repro-test", cwd=repo)
+            self.assertEqual(r_ok.returncode, 0, r_ok.stdout + r_ok.stderr)
+            self.assertFalse(session_file.exists())
+            archived = list((repo / ".specra" / "debug" / "archive").glob("*-repro-test.md"))
+            self.assertEqual(len(archived), 1)
+
+    def test_git_checkpoint_and_safe_rollback_preserves_untracked_and_dot_specra(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, capture_output=True)
+            (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "app.py"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+            (repo / "notes.txt").write_text("keep me\n", encoding="utf-8")
+
+            r_init = run_debug("--init", "--bug", "rollback-bug", "--checkpoint", cwd=repo)
+            self.assertEqual(r_init.returncode, 0, r_init.stdout + r_init.stderr)
+            session_file = repo / ".specra" / "debug" / "rollback-bug.md"
+            self.assertIn("Checkpoint HEAD:", session_file.read_text(encoding="utf-8"))
+            stash_list = subprocess.run(["git", "stash", "list"], cwd=repo, capture_output=True, text=True).stdout
+            self.assertEqual(stash_list.strip(), "")
+
+            (repo / "app.py").write_text("x = 999\n", encoding="utf-8")
+            run_debug("--log-attempt", "--bug", "rollback-bug", "--hypothesis", "H1", "--result", "fail", "--evidence", "E1", cwd=repo)
+            r_cb = run_debug("--log-attempt", "--bug", "rollback-bug", "--hypothesis", "H2", "--result", "fail", "--evidence", "E2", cwd=repo)
+            self.assertEqual(r_cb.returncode, 2)
+            self.assertIn("--rollback --dry-run", r_cb.stdout + r_cb.stderr)
+            self.assertIn("app.py", r_cb.stdout + r_cb.stderr)
+
+            r_dry = run_debug("--rollback", "--bug", "rollback-bug", "--dry-run", cwd=repo)
+            self.assertEqual(r_dry.returncode, 0, r_dry.stdout + r_dry.stderr)
+            self.assertIn("app.py", r_dry.stdout + r_dry.stderr)
+            self.assertEqual((repo / "app.py").read_text(encoding="utf-8"), "x = 999\n")
+
+            r_rb = run_debug("--rollback", "--bug", "rollback-bug", cwd=repo)
+            self.assertEqual(r_rb.returncode, 0, r_rb.stdout + r_rb.stderr)
+            self.assertEqual((repo / "app.py").read_text(encoding="utf-8"), "x = 1\n")
+            self.assertEqual((repo / "notes.txt").read_text(encoding="utf-8"), "keep me\n")
+            self.assertTrue(session_file.is_file())
+
+        with tempfile.TemporaryDirectory() as non_git:
+            r_ng = run_debug("--rollback", cwd=Path(non_git))
+            self.assertEqual(r_ng.returncode, 1)
+            self.assertIn("git", (r_ng.stdout + r_ng.stderr).lower())
+
+    def test_anti_loop_thrashing_detection_warns_on_same_modified_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            subprocess.run(["git", "init", "-b", "main"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.email", "t@e.com"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, capture_output=True)
+            (repo / "app.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "add", "app.py"], cwd=repo, check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", "init"], cwd=repo, check=True, capture_output=True)
+
+            run_debug("--init", "--bug", "loop-bug", cwd=repo)
+            (repo / "app.py").write_text("x = 2\n", encoding="utf-8")
+            r1 = run_debug("--record-failure", "--bug", "loop-bug", "--hypothesis", "Try A", "--evidence", "still fails", cwd=repo)
+            self.assertEqual(r1.returncode, 0, r1.stdout + r1.stderr)
+
+            (repo / "app.py").write_text("x = 3\n", encoding="utf-8")
+            r2 = run_debug("--record-failure", "--bug", "loop-bug", "--hypothesis", "Try B", "--evidence", "still fails", cwd=repo)
+            self.assertEqual(r2.returncode, 2)
+            out = r2.stdout + r2.stderr
+            self.assertIn("[ANTI-LOOP WARNING]", out)
+            self.assertIn("app.py", out)
+
 
 if __name__ == "__main__":
     unittest.main()

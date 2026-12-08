@@ -22,25 +22,29 @@ Resolve `<skill_dir>` as the directory containing this `SKILL.md` file (e.g., `$
 
 ## The 4-Phase Root-Cause Loop
 
-1. **Reproduce & Capture Evidence:** Initialize `.specra/debug/<slug>.md` (defaults to `active-bug` when `--bug` is omitted) and record the exact failing command, exit code, and stack trace:
+1. **Reproduce & Capture Evidence:** Initialize `.specra/debug/<slug>.md` with a reproduction command and a non-destructive git checkpoint:
    ```bash
-   python <skill_dir>/scripts/debug_session.py --init --bug <bug-slug>
+   python <skill_dir>/scripts/debug_session.py --init --bug <bug-slug> --repro-cmd "<cmd>" --checkpoint
    ```
+   (`--timeout` defaults to `60`s; `--bug` defaults to `active-bug`).
 2. **Isolate & Trace Data Flow:** Trace invalid values or broken state backward from the crash site to the originating boundary.
 3. **Form & Verify Hypothesis Before Editing:** State a single falsifiable hypothesis and confirm it with read-only inspection or a failing test *before* editing production code.
-4. **Minimal Fix + Regression Test & Log Attempt:** Write a failing regression test, apply the minimal root-cause fix, run the test suite, and record the attempt:
+4. **Minimal Fix + Regression Test & Proof-of-Fix:** Apply the minimal root-cause fix, record the attempt (`--log-attempt` or `--record-failure`), and run `--verify-close` (which re-executes `--repro-cmd` and archives on exit `0`, or blocks closure on non-zero):
    ```bash
    python <skill_dir>/scripts/debug_session.py --log-attempt --bug <bug-slug> --hypothesis "..." --result pass|fail --evidence "..."
-   ```
-   Fill in `Confirmed Root Cause` and `Regression Test`, then verify and auto-archive (or `--purge` to delete) before closing:
-   ```bash
    python <skill_dir>/scripts/debug_session.py --verify-close --bug <bug-slug>
    ```
 
-## Mandatory Stop-Condition (Exit Code `2`)
+## Mandatory Stop-Condition & Safe Rollback
 
-- **2-Attempt Circuit-Breaker:** If `debug_session.py --log-attempt` exits with code **`2`** (`CIRCUIT BREAKER TRIGGERED`), **stop editing code immediately**. Revert speculative edits, return to Phase 2, and re-verify your root-cause hypothesis with fresh evidence.
-- **If `--verify-close` exits `1`:** Complete missing evidence (`Symptom & Reproduction Command`, `Confirmed Root Cause`, `Regression Test`) or ensure the latest attempt is `pass`, then re-run `--verify-close`.
+- **2-Attempt Circuit-Breaker (Exit Code `2`):** If `debug_session.py` exits `2` (`CIRCUIT BREAKER TRIGGERED`), **stop editing immediately**.
+- **Anti-Loop Thrashing (`[ANTI-LOOP WARNING]`):** If consecutive failures modify the exact same file(s), halt patching and write a new root-cause hypothesis.
+- **Safe Git Rollback:** Inspect or restore tracked files modified since the checkpoint without touching untracked files or `.specra/`:
+  ```bash
+  python <skill_dir>/scripts/debug_session.py --rollback --bug <bug-slug> --dry-run
+  python <skill_dir>/scripts/debug_session.py --rollback --bug <bug-slug>
+  ```
+- **If `--verify-close` exits non-zero:** Complete missing evidence (`Symptom & Reproduction Command`, `Confirmed Root Cause`, `Regression Test`) or ensure `--repro-cmd` exits `0`.
 
 ## Anti-Rationalization Rules
 

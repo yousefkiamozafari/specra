@@ -17,7 +17,7 @@ Specra follows the open `SKILL.md` standard with zero external Python dependenci
 | --- | --- | --- | --- |
 | **Specra-Ship** | `specra-ship` | Prevents blind edits, scope drift, `.env`/secret leaks, and debug leftovers | `skills/specra-ship/scripts/audit_workflow.py` |
 | **Specra-Handoff** | `specra-handoff` | Captures plan progress, categorized git state, and validated next actions | `skills/specra-handoff/scripts/generate_handoff.py` |
-| **Specra-Debug** | `specra-debug` | Bans trial-and-error edits with a 2-fail circuit-breaker and close gate | `skills/specra-debug/scripts/debug_session.py` |
+| **Specra-Debug** | `specra-debug` | Proof-of-Fix `--repro-cmd` gate, safe git `--checkpoint`/`--rollback`, and anti-loop circuit-breaker | `skills/specra-debug/scripts/debug_session.py` |
 
 ## See It in Action
 
@@ -162,9 +162,10 @@ python <skill_dir>/scripts/audit_workflow.py --cleanup --dry-run
 python <skill_dir>/scripts/generate_handoff.py --output HANDOFF.md
 python <skill_dir>/scripts/generate_handoff.py --validate HANDOFF.md
 
-# 5. Track a debugging session with 2-fail circuit-breaker and auto-archive close gate
-python <skill_dir>/scripts/debug_session.py --init --bug cache-race
+# 5. Track a debugging session with Proof-of-Fix, safe git rollback, and 2-fail circuit-breaker
+python <skill_dir>/scripts/debug_session.py --init --bug cache-race --repro-cmd "pytest tests/test_cache.py" --checkpoint
 python <skill_dir>/scripts/debug_session.py --log-attempt --bug cache-race --hypothesis "Race on key" --result pass --evidence "5/5 tests pass"
+python <skill_dir>/scripts/debug_session.py --rollback --bug cache-race --dry-run
 python <skill_dir>/scripts/debug_session.py --verify-close --bug cache-race
 ```
 
