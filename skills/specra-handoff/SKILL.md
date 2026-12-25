@@ -1,6 +1,6 @@
 ---
 name: specra-handoff
-description: Use when a session grows long, context approaches capacity, or work pauses mid-task and must resume cleanly; do not use for short single-turn Q&A or completed tasks with no pending state.
+description: Use when a session grows long, context approaches capacity, or multi-step work pauses mid-task and must resume cleanly in a fresh session; do not use for short single-turn Q&A, trivial one-line edits, or completed tasks with no pending state.
 ---
 
 # Specra-Handoff

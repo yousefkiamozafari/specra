@@ -86,6 +86,46 @@ def check_relative_references(skill_dir: Path, content: str) -> list[str]:
     return errors
 
 
+def get_latest_changelog_version() -> tuple[str | None, str]:
+    """Read the latest X.Y.Z release version from CHANGELOG.md."""
+    changelog = REPO_ROOT / "CHANGELOG.md"
+    if not changelog.is_file():
+        return None, "Missing CHANGELOG.md at repository root."
+    text = changelog.read_text(encoding="utf-8")
+    match = re.search(r"^##\s+\[(\d+\.\d+\.\d+)\]", text, re.MULTILINE)
+    if not match:
+        return None, "Could not find latest release heading '## [X.Y.Z]' in CHANGELOG.md."
+    return match.group(1), ""
+
+
+def check_version_consistency(expected_version: str) -> list[str]:
+    """Ensure README.md and assets/*.svg do not carry stale vX.Y.Z version tags."""
+    errors: list[str] = []
+    targets: list[Path] = []
+    readme = REPO_ROOT / "README.md"
+    if readme.is_file():
+        targets.append(readme)
+    assets_dir = REPO_ROOT / "assets"
+    if assets_dir.is_dir():
+        targets.extend(sorted(assets_dir.glob("*.svg")))
+
+    version_re = re.compile(r"\bv(\d+\.\d+\.\d+)\b")
+    compare_re = re.compile(r"v\d+\.\d+\.\d+\.\.\.v\d+\.\d+\.\d+")
+
+    for path in targets:
+        text = path.read_text(encoding="utf-8")
+        rel = path.relative_to(REPO_ROOT)
+        for lineno, line in enumerate(text.splitlines(), 1):
+            scrubbed = compare_re.sub("", line)
+            for match in version_re.finditer(scrubbed):
+                found = match.group(1)
+                if found != expected_version:
+                    errors.append(
+                        f"{rel}:{lineno}: stale version 'v{found}' (expected 'v{expected_version}')"
+                    )
+    return errors
+
+
 def validate_skill(skill_dir: Path) -> list[str]:
     """Validate a single skill directory and its SKILL.md."""
     errors: list[str] = []
@@ -134,8 +174,11 @@ def validate_skill(skill_dir: Path) -> list[str]:
 
 
 def run_skill_tests() -> tuple[bool, int]:
-    """Discover and run unittest suites in every skills/*/tests directory."""
+    """Discover and run unittest suites in skills/*/tests and repo-level tests/."""
     test_dirs = sorted(SKILLS_DIR.glob("*/tests"))
+    root_tests = REPO_ROOT / "tests"
+    if root_tests.is_dir():
+        test_dirs.append(root_tests)
     if not test_dirs:
         print("ERROR: No test directories found under skills/*/tests.", file=sys.stderr)
         return False, 0
@@ -176,6 +219,12 @@ def main() -> int:
         errors.extend(check_vendor_neutrality(readme))
     else:
         errors.append("Missing README.md at repository root.")
+
+    expected_version, ver_err = get_latest_changelog_version()
+    if ver_err:
+        errors.append(ver_err)
+    elif expected_version:
+        errors.extend(check_version_consistency(expected_version))
 
     if errors:
         print("Validation FAILED:", file=sys.stderr)

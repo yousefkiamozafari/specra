@@ -1,0 +1,304 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 360" width="1160" height="360" role="img" aria-label="Specra v1.8.0 — 3-Pillar Skill Architecture: Specra-Ship, Specra-Debug, and Specra-Handoff">
+  <style><![CDATA[
+    .sans { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+
+    /* Shared flow */
+    @keyframes dashMove {
+      from { stroke-dashoffset: 36; }
+      to   { stroke-dashoffset: 0; }
+    }
+    @keyframes pulseOpacity {
+      0%, 100% { opacity: 0.55; }
+      50%      { opacity: 1; }
+    }
+
+    /* Panel 1: Specra-Ship firewall motion */
+    @keyframes passBar {
+      0%   { transform: translateX(0px); opacity: 0.25; }
+      20%  { opacity: 1; }
+      50%  { transform: translateX(132px); opacity: 1; }
+      85%  { transform: translateX(158px); opacity: 1; }
+      100% { transform: translateX(158px); opacity: 0; }
+    }
+    @keyframes blockBar {
+      0%   { transform: translateX(0px); opacity: 0.35; }
+      35%  { transform: translateX(96px); opacity: 1; }
+      52%  { transform: translateX(84px); opacity: 1; }
+      82%  { transform: translateX(84px); opacity: 1; }
+      100% { transform: translateX(0px); opacity: 0.35; }
+    }
+    @keyframes blockAlert {
+      0%, 30%  { opacity: 0.2; transform: scale(0.88); }
+      45%, 80% { opacity: 1; transform: scale(1.04); }
+      100%     { opacity: 0.2; transform: scale(0.88); }
+    }
+
+    /* Panel 2: Specra-Debug breaker + rollback + proof */
+    @keyframes retrySpin {
+      0%   { stroke-dashoffset: 120; }
+      55%  { stroke-dashoffset: 0; }
+      100% { stroke-dashoffset: 0; }
+    }
+    @keyframes proofPop {
+      0%, 45%  { opacity: 0.35; transform: scale(0.92); }
+      65%, 95% { opacity: 1; transform: scale(1.05); }
+      100%     { opacity: 0.35; transform: scale(0.92); }
+    }
+
+    /* Panel 3: Specra-Handoff capsule pulse */
+    @keyframes capsuleBeat {
+      0%, 100% { opacity: 0.72; transform: scale(0.97); }
+      50%      { opacity: 1; transform: scale(1.04); }
+    }
+    @keyframes bridgePkt {
+      0%   { transform: translateX(0px); opacity: 0; }
+      15%  { opacity: 1; }
+      85%  { opacity: 1; }
+      100% { transform: translateX(48px); opacity: 0; }
+    }
+
+    .rail-flow { stroke-dasharray: 6 6; animation: dashMove 1.6s linear infinite; }
+    .gate-glow { animation: pulseOpacity 2.2s ease-in-out infinite; }
+    .bar-pass-1 { animation: passBar 3.2s ease-in-out infinite; }
+    .bar-pass-2 { animation: passBar 3.2s ease-in-out infinite 0.9s; }
+    .bar-block  { animation: blockBar 3.2s ease-in-out infinite; }
+    .block-x    { transform-box: fill-box; transform-origin: center; animation: blockAlert 3.2s ease-in-out infinite; }
+
+    .retry-arc { stroke-dasharray: 120; animation: retrySpin 3.4s ease-out infinite; }
+    .rollback-arc { stroke-dasharray: 5 5; animation: dashMove 1.8s linear infinite reverse; }
+    .proof-badge { transform-box: fill-box; transform-origin: center; animation: proofPop 3.4s ease-in-out infinite; }
+
+    .sync-stream { stroke-dasharray: 5 5; animation: dashMove 1.5s linear infinite; }
+    .capsule-core { transform-box: fill-box; transform-origin: center; animation: capsuleBeat 2.6s ease-in-out infinite; }
+    .bridge-dot { animation: bridgePkt 2.1s linear infinite; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .rail-flow, .gate-glow, .bar-pass-1, .bar-pass-2, .bar-block, .block-x,
+      .retry-arc, .rollback-arc, .proof-badge, .sync-stream, .capsule-core, .bridge-dot {
+        animation: none;
+      }
+      .gate-glow, .block-x, .proof-badge, .capsule-core { opacity: 1; }
+      .bar-pass-1 { transform: translateX(132px); opacity: 1; }
+      .bar-pass-2 { transform: translateX(132px); opacity: 0.7; }
+      .bar-block  { transform: translateX(84px); opacity: 1; }
+      .retry-arc  { stroke-dashoffset: 18; }
+      .bridge-dot { opacity: 0; }
+    }
+  ]]></style>
+
+  <defs>
+    <clipPath id="wfClip">
+      <rect x="0.5" y="0.5" width="1159" height="359" rx="16" />
+    </clipPath>
+    <linearGradient id="wfBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090D16" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+    <pattern id="wfGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="0.9" fill="#334155" opacity="0.22" />
+    </pattern>
+    <filter id="glowSm" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="4" result="b" />
+      <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
+    </filter>
+    <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#3B82F6" />
+    </marker>
+    <marker id="arrCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#06B6D4" />
+    </marker>
+    <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#F59E0B" />
+    </marker>
+  </defs>
+
+  <g clip-path="url(#wfClip)">
+    <rect width="1160" height="360" fill="url(#wfBg)" />
+    <rect width="1160" height="360" fill="url(#wfGrid)" />
+
+    <!-- Header -->
+    <text x="36" y="38" class="mono" font-size="11.5" font-weight="700" fill="#94A3B8" letter-spacing="1.2">UNIFIED 3-PILLAR GUARDRAIL ARCHITECTURE</text>
+    <text x="1124" y="38" text-anchor="end" class="mono" font-size="11.5" fill="#10B981">v1.8.0 · exit 0 pass · exit 1 block · exit 2 breaker</text>
+
+    <!-- Connecting Rails Between Pillars -->
+    <line x1="376" y1="196" x2="404" y2="196" stroke="#3B82F6" stroke-width="2" class="rail-flow" marker-end="url(#arrBlue)" />
+    <line x1="750" y1="196" x2="778" y2="196" stroke="#06B6D4" stroke-width="2" class="rail-flow" marker-end="url(#arrCyan)" />
+
+    <!-- ================================================================ -->
+    <!-- PILLAR 1: Specra-Ship (Scope & Secret Firewall)                  -->
+    <!-- ================================================================ -->
+    <g transform="translate(36, 58)">
+      <rect width="340" height="268" rx="14" fill="#0D1322" fill-opacity="0.92" stroke="#1E293B" stroke-width="1.2" />
+      <rect x="14" y="1" width="312" height="3" rx="1.5" fill="#3B82F6" />
+
+      <!-- Title Row -->
+      <circle cx="26" cy="30" r="5" fill="#3B82F6" />
+      <text x="40" y="34" class="sans" font-size="17" font-weight="700" fill="#F8FAFC">Specra-Ship</text>
+      <rect x="242" y="18" width="78" height="22" rx="11" fill="#0B1730" stroke="#3B82F6" stroke-opacity="0.6" stroke-width="1" />
+      <text x="281" y="32.5" text-anchor="middle" class="mono" font-size="10" font-weight="700" fill="#93C5FD">FIREWALL</text>
+      <text x="20" y="54" class="sans" font-size="12.5" fill="#94A3B8">Scope &amp; Secret Gate Before Every Commit</text>
+
+      <!-- Mini Animated Vector Stage -->
+      <g transform="translate(20, 70)">
+        <rect width="300" height="136" rx="10" fill="#090D16" stroke="#1E293B" stroke-width="1" />
+        <text x="14" y="20" class="mono" font-size="9.5" fill="#64748B">INCOMING DIFF</text>
+        <text x="286" y="20" text-anchor="end" class="mono" font-size="9.5" fill="#34D399">GATE OUTPUT</text>
+
+        <!-- Vertical Glowing Guardrail Gate -->
+        <line x1="150" y1="28" x2="150" y2="122" stroke="#3B82F6" stroke-width="3" class="gate-glow" filter="url(#glowSm)" />
+        <rect x="144" y="28" width="12" height="94" rx="4" fill="#3B82F6" fill-opacity="0.12" stroke="#3B82F6" stroke-opacity="0.5" stroke-width="0.8" />
+
+        <!-- Track Labels / Guides -->
+        <line x1="16" y1="48" x2="284" y2="48" stroke="#1E293B" stroke-width="1" stroke-dasharray="3 4" />
+        <line x1="16" y1="78" x2="284" y2="78" stroke="#1E293B" stroke-width="1" stroke-dasharray="3 4" />
+        <line x1="16" y1="108" x2="284" y2="108" stroke="#1E293B" stroke-width="1" stroke-dasharray="3 4" />
+
+        <!-- Clean Bar 1 -> PASS -->
+        <g class="bar-pass-1">
+          <rect x="18" y="40" width="54" height="16" rx="5" fill="#10B981" fill-opacity="0.22" stroke="#10B981" stroke-width="1.2" />
+          <text x="45" y="51.5" text-anchor="middle" class="mono" font-size="9.2" font-weight="700" fill="#6EE7B7">auth.py</text>
+        </g>
+        <text x="274" y="51.5" text-anchor="end" class="mono" font-size="10" font-weight="700" fill="#34D399">✓ PASS</text>
+
+        <!-- Bad Bar -> BLOCKED at Gate -->
+        <g class="bar-block">
+          <rect x="18" y="70" width="54" height="16" rx="5" fill="#EF4444" fill-opacity="0.24" stroke="#EF4444" stroke-width="1.2" />
+          <text x="45" y="81.5" text-anchor="middle" class="mono" font-size="9" font-weight="700" fill="#FCA5A5">AKIA..</text>
+        </g>
+        <g transform="translate(150, 78)">
+          <g class="block-x">
+            <circle cx="0" cy="0" r="10" fill="#450A0A" stroke="#EF4444" stroke-width="1.6" />
+            <path d="M -3.5 -3.5 L 3.5 3.5 M 3.5 -3.5 L -3.5 3.5" stroke="#FCA5A5" stroke-width="1.8" stroke-linecap="round" />
+          </g>
+        </g>
+        <text x="274" y="81.5" text-anchor="end" class="mono" font-size="10" font-weight="700" fill="#F87171">✕ BLOCK</text>
+
+        <!-- Clean Bar 2 -> PASS -->
+        <g class="bar-pass-2">
+          <rect x="18" y="100" width="54" height="16" rx="5" fill="#10B981" fill-opacity="0.22" stroke="#10B981" stroke-width="1.2" />
+          <text x="45" y="111.5" text-anchor="middle" class="mono" font-size="9" font-weight="700" fill="#6EE7B7">test.py</text>
+        </g>
+        <text x="274" y="111.5" text-anchor="end" class="mono" font-size="10" font-weight="700" fill="#34D399">✓ PASS</text>
+      </g>
+
+      <!-- Micro-Caption -->
+      <text x="20" y="232" class="mono" font-size="10.2" fill="#93C5FD">Plan Scope · Secret Entropy · Protected</text>
+      <text x="20" y="249" class="mono" font-size="10.2" fill="#64748B">--verify-cmd · --json · allowlist audit</text>
+    </g>
+
+    <!-- ================================================================ -->
+    <!-- PILLAR 2: Specra-Debug (Circuit-Breaker & Proof-of-Fix)          -->
+    <!-- ================================================================ -->
+    <g transform="translate(410, 58)">
+      <rect width="340" height="268" rx="14" fill="#0D1322" fill-opacity="0.92" stroke="#1E293B" stroke-width="1.2" />
+      <rect x="14" y="1" width="312" height="3" rx="1.5" fill="#F59E0B" />
+
+      <!-- Title Row -->
+      <circle cx="26" cy="30" r="5" fill="#F59E0B" />
+      <text x="40" y="34" class="sans" font-size="17" font-weight="700" fill="#F8FAFC">Specra-Debug</text>
+      <rect x="240" y="18" width="80" height="22" rx="11" fill="#23180A" stroke="#F59E0B" stroke-opacity="0.65" stroke-width="1" />
+      <text x="280" y="32.5" text-anchor="middle" class="mono" font-size="10" font-weight="700" fill="#FDE68A">BREAKER</text>
+      <text x="20" y="54" class="sans" font-size="12.5" fill="#94A3B8">Stop Blind Loops &amp; Prove the Fix Exits 0</text>
+
+      <!-- Mini Animated Vector Stage -->
+      <g transform="translate(20, 70)">
+        <rect width="300" height="136" rx="10" fill="#090D16" stroke="#1E293B" stroke-width="1" />
+
+        <!-- Circular Retry Loop (Left) -->
+        <circle cx="64" cy="68" r="28" fill="none" stroke="#334155" stroke-width="2" stroke-dasharray="4 4" />
+        <path class="retry-arc" d="M 64 40 A 28 28 0 1 1 38 78" fill="none" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" />
+        <text x="64" y="65" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#FBBF24">2x</text>
+        <text x="64" y="78" text-anchor="middle" class="mono" font-size="9" fill="#FDE68A">FAIL</text>
+
+        <!-- Amber Circuit-Breaker Wall (Center) -->
+        <rect x="108" y="34" width="12" height="68" rx="4" fill="#F59E0B" fill-opacity="0.24" stroke="#F59E0B" stroke-width="1.4" class="gate-glow" />
+        <text x="114" y="25" text-anchor="middle" class="mono" font-size="9" font-weight="700" fill="#FBBF24">STOP · exit 2</text>
+
+        <!-- Rollback Arc Back to Checkpoint HEAD -->
+        <path class="rollback-arc" d="M 106 104 Q 84 126 56 106" fill="none" stroke="#F59E0B" stroke-width="1.8" marker-end="url(#arrAmber)" />
+        <text x="80" y="128" text-anchor="middle" class="mono" font-size="9" fill="#94A3B8">--rollback → HEAD</text>
+
+        <!-- Flow to Proof-of-Fix Check -->
+        <line x1="126" y1="68" x2="178" y2="68" stroke="#10B981" stroke-width="2" class="rail-flow" />
+
+        <!-- Proof Verified Node (Right) -->
+        <g transform="translate(234, 68)">
+          <g class="proof-badge">
+            <rect x="-50" y="-32" width="100" height="64" rx="10" fill="#06221C" stroke="#10B981" stroke-width="1.5" filter="url(#glowSm)" />
+            <circle cx="0" cy="-9" r="11" fill="#10B981" fill-opacity="0.2" stroke="#34D399" stroke-width="1.8" />
+            <path d="M -4.5 -9 L -1.2 -5.8 L 4.8 -12" fill="none" stroke="#6EE7B7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <text x="0" y="13" text-anchor="middle" class="mono" font-size="9" font-weight="700" fill="#6EE7B7">PROOF</text>
+            <text x="0" y="25" text-anchor="middle" class="mono" font-size="8.6" fill="#A7F3D0">VERIFIED</text>
+          </g>
+        </g>
+      </g>
+
+      <!-- Micro-Caption -->
+      <text x="20" y="232" class="mono" font-size="10.2" fill="#FCD34D">2-Fail Breaker · Safe Git Rollback</text>
+      <text x="20" y="249" class="mono" font-size="10.2" fill="#64748B">--repro-cmd Gate · Anti-Loop Warning</text>
+    </g>
+
+    <!-- ================================================================ -->
+    <!-- PILLAR 3: Specra-Handoff (Cross-Skill Context Bridge)            -->
+    <!-- ================================================================ -->
+    <g transform="translate(784, 58)">
+      <rect width="340" height="268" rx="14" fill="#0D1322" fill-opacity="0.92" stroke="#1E293B" stroke-width="1.2" />
+      <rect x="14" y="1" width="312" height="3" rx="1.5" fill="#06B6D4" />
+
+      <!-- Title Row -->
+      <circle cx="26" cy="30" r="5" fill="#06B6D4" />
+      <text x="40" y="34" class="sans" font-size="17" font-weight="700" fill="#F8FAFC">Specra-Handoff</text>
+      <rect x="242" y="18" width="78" height="22" rx="11" fill="#131830" stroke="#8B5CF6" stroke-opacity="0.7" stroke-width="1" />
+      <text x="281" y="32.5" text-anchor="middle" class="mono" font-size="10" font-weight="700" fill="#CFFAFE">BRIDGE</text>
+      <text x="20" y="54" class="sans" font-size="12.5" fill="#94A3B8">Compact State Sync Across Agent Sessions</text>
+
+      <!-- Mini Animated Vector Stage -->
+      <g transform="translate(20, 70)">
+        <rect width="300" height="136" rx="10" fill="#090D16" stroke="#1E293B" stroke-width="1" />
+
+        <!-- Three Source Streams (Left) -->
+        <rect x="12" y="20" width="66" height="24" rx="6" fill="#0B1730" stroke="#3B82F6" stroke-opacity="0.7" stroke-width="1" />
+        <text x="45" y="35.5" text-anchor="middle" class="mono" font-size="9.2" font-weight="600" fill="#BFDBFE">PLAN.md</text>
+
+        <rect x="12" y="56" width="66" height="24" rx="6" fill="#23180A" stroke="#F59E0B" stroke-opacity="0.7" stroke-width="1" />
+        <text x="45" y="71.5" text-anchor="middle" class="mono" font-size="9.2" font-weight="600" fill="#FDE68A">Debug</text>
+
+        <rect x="12" y="92" width="66" height="24" rx="6" fill="#131830" stroke="#8B5CF6" stroke-opacity="0.75" stroke-width="1" />
+        <text x="45" y="107.5" text-anchor="middle" class="mono" font-size="9.2" font-weight="600" fill="#DDD6FE">Config</text>
+
+        <!-- Converging Dashed Sync Streams -->
+        <path class="sync-stream" d="M 78 32 C 102 32, 102 68, 120 68" fill="none" stroke="#3B82F6" stroke-width="1.6" />
+        <path class="sync-stream" d="M 78 68 L 120 68" fill="none" stroke="#F59E0B" stroke-width="1.6" />
+        <path class="sync-stream" d="M 78 104 C 102 104, 102 68, 120 68" fill="none" stroke="#8B5CF6" stroke-width="1.6" />
+
+        <!-- Glowing Handoff Capsule (Center) -->
+        <g transform="translate(158, 68)">
+          <g class="capsule-core">
+            <rect x="-38" y="-26" width="76" height="52" rx="14" fill="#083344" fill-opacity="0.9" stroke="#22D3EE" stroke-width="1.5" filter="url(#glowSm)" />
+            <text x="0" y="-4" text-anchor="middle" class="mono" font-size="9" font-weight="700" fill="#ECFEFF">HANDOFF</text>
+            <text x="0" y="9" text-anchor="middle" class="mono" font-size="8.8" fill="#67E8F9">.md</text>
+            <text x="0" y="21" text-anchor="middle" class="mono" font-size="7.8" fill="#A5F3FC">~410 tok</text>
+          </g>
+        </g>
+
+        <!-- Animated Bridge Transfer to Fresh Session -->
+        <line x1="196" y1="68" x2="238" y2="68" stroke="#06B6D4" stroke-width="2" class="sync-stream" />
+        <circle class="bridge-dot" cx="198" cy="68" r="3.5" fill="#67E8F9" filter="url(#glowSm)" />
+
+        <!-- Fresh Chat Target Node (Right) -->
+        <rect x="234" y="38" width="56" height="60" rx="10" fill="#06221C" stroke="#10B981" stroke-width="1.4" />
+        <circle cx="262" cy="58" r="7" fill="#10B981" fill-opacity="0.25" stroke="#34D399" stroke-width="1.4" />
+        <path d="M 259.2 58 L 261.2 60 L 265 56" fill="none" stroke="#6EE7B7" stroke-width="1.4" stroke-linecap="round" />
+        <text x="262" y="79" text-anchor="middle" class="mono" font-size="8.2" font-weight="700" fill="#ECFDF5">Fresh</text>
+        <text x="262" y="90" text-anchor="middle" class="mono" font-size="7.6" fill="#6EE7B7">Chat</text>
+      </g>
+
+      <!-- Micro-Caption -->
+      <text x="20" y="232" class="mono" font-size="10.2" fill="#67E8F9">Auto State Sync · Token Budget</text>
+      <text x="20" y="249" class="mono" font-size="10.2" fill="#64748B">Copy-Ready Resume · --validate</text>
+    </g>
+  </g>
+
+  <rect x="0.5" y="0.5" width="1159" height="359" rx="16" fill="none" stroke="#1E293B" stroke-width="1.2" />
+</svg>

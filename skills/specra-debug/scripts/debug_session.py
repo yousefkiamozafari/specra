@@ -37,17 +37,26 @@ def sanitize_slug(raw: str | None) -> str:
     return slug or DEFAULT_SLUG
 
 
+def get_git_root() -> Path | None:
+    """Return the Git repository root directory, or None outside a git repo."""
+    res = run_git(["rev-parse", "--show-toplevel"])
+    if res.returncode != 0 or not res.stdout.strip():
+        return None
+    return Path(res.stdout.strip())
+
+
 def resolve_session_file(state_file: Path | None, slug: str) -> Path:
-    """Return explicit --file/--state-file or .specra/debug/<slug>.md."""
+    """Return explicit --file/--state-file or <repo_root>/.specra/debug/<slug>.md."""
     if state_file is not None:
         return state_file
-    return Path(".specra") / "debug" / f"{slug}.md"
+    base = get_git_root() or Path(".")
+    return base / ".specra" / "debug" / f"{slug}.md"
 
 
 def run_git(args: list[str]) -> subprocess.CompletedProcess[str]:
-    """Run a git command with UTF-8 safe decoding."""
+    """Run a git command with unquoted UTF-8 paths and safe decoding."""
     return subprocess.run(
-        ["git", *args],
+        ["git", "-c", "core.quotepath=false", *args],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -123,7 +132,7 @@ def read_metadata(text: str) -> dict[str, str]:
 
 def upsert_metadata(session_file: Path, updates: dict[str, str]) -> None:
     """Insert or update metadata lines right below the top title."""
-    lines = session_file.read_text(encoding="utf-8").splitlines()
+    lines = session_file.read_text(encoding="utf-8", errors="replace").splitlines()
     existing = read_metadata("\n".join(lines))
     existing.update(updates)
 
@@ -206,7 +215,7 @@ def log_attempt(
         print(f"ERROR: Debug session file not found: {session_file}", file=sys.stderr)
         return 1
 
-    text = session_file.read_text(encoding="utf-8")
+    text = session_file.read_text(encoding="utf-8", errors="replace")
     sections = parse_sections(text)
     if "Attempt Log" not in sections:
         print(f"ERROR: Missing '## Attempt Log' section in {session_file}", file=sys.stderr)
@@ -294,7 +303,7 @@ def rollback_session(session_file: Path, dry_run: bool) -> int:
         print(f"ERROR: Debug session file not found: {session_file}", file=sys.stderr)
         return 1
 
-    meta = read_metadata(session_file.read_text(encoding="utf-8"))
+    meta = read_metadata(session_file.read_text(encoding="utf-8", errors="replace"))
     head_sha = meta.get("Checkpoint HEAD")
     snapshot = meta.get("Checkpoint Snapshot", "none")
     if not head_sha:
@@ -326,7 +335,16 @@ def rollback_session(session_file: Path, dry_run: bool) -> int:
         print("OK: Working tree matches checkpoint; nothing to restore.")
         return 0
 
-    restore_res = run_git(["checkout", target_ref, "--", *files_to_restore])
+    repo_root = get_git_root() or Path(".")
+    restore_res = subprocess.run(
+        ["git", "-c", "core.quotepath=false", "checkout", target_ref, "--", *files_to_restore],
+        cwd=str(repo_root),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
     if restore_res.returncode != 0:
         print(f"ERROR: Rollback failed: {restore_res.stderr}", file=sys.stderr)
         return 1
@@ -347,7 +365,7 @@ def verify_close(
         print(f"ERROR: Debug session file not found: {session_file}", file=sys.stderr)
         return 1
 
-    text = session_file.read_text(encoding="utf-8")
+    text = session_file.read_text(encoding="utf-8", errors="replace")
     meta = read_metadata(text)
     sections = parse_sections(text)
     errors: list[str] = []
@@ -401,7 +419,8 @@ def verify_close(
         return 0
 
     ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    archive_dir = Path(".specra") / "debug" / "archive"
+    base = get_git_root() or Path(".")
+    archive_dir = base / ".specra" / "debug" / "archive"
     archive_dir.mkdir(parents=True, exist_ok=True)
     archive_path = archive_dir / f"{ts}-{slug}.md"
     shutil.move(str(session_file), str(archive_path))

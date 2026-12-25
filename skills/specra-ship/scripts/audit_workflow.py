@@ -66,6 +66,8 @@ DEFAULT_CONFIG: dict[str, object] = {
         "package-lock.json",
         "poetry.lock",
     ],
+    "secret_allowlist_paths": [],
+    "secret_allowlist_patterns": [],
     "max_deleted_lines": 300,
     "verify_cmd": "",
     "verify_timeout": 120,
@@ -94,14 +96,36 @@ class CheckResult:
     summary: str
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    suppressed_secrets: int = 0
 
 
 def normalize_path(path_str: str) -> str:
     """Normalize a file path to forward slashes without leading './'."""
-    cleaned = path_str.strip().strip('"').replace("\\", "/")
+    cleaned = path_str.strip()
+    if len(cleaned) >= 2 and cleaned[0] == '"' and cleaned[-1] == '"':
+        cleaned = cleaned[1:-1]
+    cleaned = cleaned.replace("\\", "/")
     while cleaned.startswith("./"):
         cleaned = cleaned[2:]
     return cleaned
+
+
+def parse_diff_header_path(raw_target: str) -> str:
+    """Extract normalized file path from a unified diff '+++ ...' header."""
+    target = raw_target.split("\t", 1)[0].strip()
+    if len(target) >= 2 and target[0] == '"' and target[-1] == '"':
+        target = target[1:-1]
+    if target.startswith("b/"):
+        target = target[2:]
+    return normalize_path(target)
+
+
+def get_git_root() -> Path | None:
+    """Return the Git repository root directory, or None outside a git repo."""
+    res = run_git(["rev-parse", "--show-toplevel"])
+    if res.returncode != 0 or not res.stdout.strip():
+        return None
+    return Path(res.stdout.strip())
 
 
 def is_test_file(path_str: str) -> bool:
@@ -146,13 +170,22 @@ def is_false_positive_secret(value: str, line: str) -> bool:
 
 
 def resolve_plan_path(explicit: Path | None) -> Path:
-    """Resolve explicit --plan path, ./PLAN.md, or .specra/PLAN.md."""
+    """Resolve explicit --plan path, ./PLAN.md, <repo_root>/PLAN.md, or <repo_root>/.specra/PLAN.md."""
     if explicit is not None:
         return explicit
-    root_plan = Path("PLAN.md")
-    if root_plan.is_file():
-        return root_plan
-    return Path(".specra") / "PLAN.md"
+    cwd_plan = Path("PLAN.md")
+    if cwd_plan.is_file():
+        return cwd_plan
+    cwd_specra = Path(".specra") / "PLAN.md"
+    if cwd_specra.is_file():
+        return cwd_specra
+    root = get_git_root()
+    if root is not None:
+        root_plan = root / "PLAN.md"
+        if root_plan.is_file():
+            return root_plan
+        return root / ".specra" / "PLAN.md"
+    return cwd_specra
 
 
 def matches_target(changed_file: str, target_pattern: str) -> bool:
@@ -165,9 +198,9 @@ def matches_target(changed_file: str, target_pattern: str) -> bool:
 
 
 def run_git(args: list[str]) -> subprocess.CompletedProcess[str]:
-    """Run a git command and capture output without raising."""
+    """Run a git command with unquoted UTF-8 paths and capture output without raising."""
     return subprocess.run(
-        ["git", *args],
+        ["git", "-c", "core.quotepath=false", *args],
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -176,29 +209,35 @@ def run_git(args: list[str]) -> subprocess.CompletedProcess[str]:
     )
 
 
-def detect_verify_cmd() -> str:
+def detect_verify_cmd(base_dir: Path | None = None) -> str:
     """Auto-detect project stack to suggest a sensible default verify_cmd."""
-    if any(Path(f).is_file() for f in ("pyproject.toml", "requirements.txt", "pytest.ini")):
+    root = base_dir if base_dir is not None else Path(".")
+    if any((root / f).is_file() for f in ("pyproject.toml", "requirements.txt", "pytest.ini")):
         return "pytest"
-    if Path("package.json").is_file():
+    if (root / "package.json").is_file():
         return "npm test"
-    if Path("go.mod").is_file():
+    if (root / "go.mod").is_file():
         return "go test ./..."
-    if Path("Cargo.toml").is_file():
+    if (root / "Cargo.toml").is_file():
         return "cargo test"
     return ""
 
 
 def load_config(config_path: Path | None) -> tuple[dict[str, object] | None, str | None]:
     """Load .specra/config.json (or explicit --config) merged with DEFAULT_CONFIG."""
-    target = config_path if config_path is not None else (Path(".specra") / "config.json")
+    if config_path is not None:
+        target = config_path
+    else:
+        cwd_cfg = Path(".specra") / "config.json"
+        root = get_git_root()
+        target = cwd_cfg if cwd_cfg.is_file() or root is None else (root / ".specra" / "config.json")
     if not target.is_file():
         if config_path is not None:
             return None, f"Config file not found: {config_path}"
         return dict(DEFAULT_CONFIG), None
 
     try:
-        raw = json.loads(target.read_text(encoding="utf-8"))
+        raw = json.loads(target.read_text(encoding="utf-8", errors="replace"))
     except json.JSONDecodeError as exc:
         return None, f"Malformed JSON in config '{target}': {exc}"
     if not isinstance(raw, dict):
@@ -232,7 +271,7 @@ def evaluate_plan(plan_path: Path) -> CheckResult:
     if not plan_path.is_file():
         return CheckResult("plan", False, "", errors=[f"Plan file not found: {plan_path}"])
 
-    content = plan_path.read_text(encoding="utf-8")
+    content = plan_path.read_text(encoding="utf-8", errors="replace")
     if not content.strip():
         return CheckResult("plan", False, "", errors=[f"Plan file is empty: {plan_path}"])
 
@@ -259,7 +298,7 @@ def evaluate_plan(plan_path: Path) -> CheckResult:
 
 def extract_target_files(plan_path: Path) -> set[str]:
     """Extract normalized file paths, globs, or directory prefixes from Target Files."""
-    lines = plan_path.read_text(encoding="utf-8").splitlines()
+    lines = plan_path.read_text(encoding="utf-8", errors="replace").splitlines()
     in_section = False
     targets: set[str] = set()
 
@@ -310,7 +349,7 @@ def get_git_changed_files() -> list[str] | None:
             continue
         raw_path = line[3:].strip()
         if " -> " in raw_path:
-            raw_path = raw_path.split(" -> ", 1)[1]
+            raw_path = raw_path.split(" -> ", 1)[1].strip()
         if raw_path:
             files.add(normalize_path(raw_path))
 
@@ -361,7 +400,7 @@ def get_diff_text(diff_file: Path | None) -> tuple[str | None, str | None]:
     if diff_file is not None:
         if not diff_file.is_file():
             return None, f"Diff file not found: {diff_file}"
-        return diff_file.read_text(encoding="utf-8"), None
+        return diff_file.read_text(encoding="utf-8", errors="replace"), None
 
     if run_git(["rev-parse", "--is-inside-work-tree"]).returncode != 0:
         return None, "Not inside a git repository. Run inside a git repo or pass --diff-file."
@@ -395,6 +434,22 @@ def evaluate_pre_ship(
     warnings_found: list[str] = []
     notes: list[str] = []
     flagged_env_files: set[str] = set()
+    suppressed_secrets = 0
+
+    allowlist_paths = [
+        normalize_path(str(p)) for p in cfg.get("secret_allowlist_paths", [])
+    ]
+    allowlist_regexes: list[re.Pattern[str]] = []
+    for raw_pat in cfg.get("secret_allowlist_patterns", []):
+        try:
+            allowlist_regexes.append(re.compile(str(raw_pat)))
+        except re.error as exc:
+            return CheckResult(
+                "pre_ship",
+                False,
+                "",
+                errors=[f"Invalid regex in secret_allowlist_patterns '{raw_pat}': {exc}"],
+            )
 
     if diff_file is None:
         changed_files = get_git_changed_files() or []
@@ -423,10 +478,7 @@ def evaluate_pre_ship(
 
     for line_no, raw_line in enumerate(diff_text.splitlines(), start=1):
         if raw_line.startswith("+++ "):
-            target = raw_line[4:].strip()
-            if target.startswith("b/"):
-                target = target[2:]
-            current_file = normalize_path(target)
+            current_file = parse_diff_header_path(raw_line[4:])
             if is_blocked_env_file(current_file) and current_file not in flagged_env_files:
                 flagged_env_files.add(current_file)
                 secrets_found.append(f"Blocked .env file in diff: {current_file}")
@@ -436,24 +488,42 @@ def evaluate_pre_ship(
             continue
 
         added = raw_line[1:]
-        if not ALLOW_SECRET_RE.search(added):
-            matched_regex = False
-            for label, pattern in SECRET_PATTERNS:
-                if pattern.search(added):
-                    secrets_found.append(f"Secret pattern ({label}) in {current_file} (diff line {line_no})")
-                    matched_regex = True
+        file_allowlisted = any(matches_target(current_file, pat) for pat in allowlist_paths)
+        inline_allowlisted = bool(ALLOW_SECRET_RE.search(added))
 
-            if not matched_regex:
-                for assign_match in CREDENTIAL_ASSIGN_RE.finditer(added):
-                    secret_val = assign_match.group(1)
-                    if (
-                        len(secret_val) >= MIN_ENTROPY_LEN
-                        and not is_false_positive_secret(secret_val, added)
-                        and shannon_entropy(secret_val) >= MIN_ENTROPY_THRESHOLD
-                    ):
-                        secrets_found.append(
-                            f"High-entropy credential assignment in {current_file} (diff line {line_no})"
-                        )
+        candidates: list[str] = []
+        matched_regex = False
+        for label, pattern in SECRET_PATTERNS:
+            m = pattern.search(added)
+            if m:
+                matched_text = m.group(0)
+                if any(rx.search(matched_text) or rx.search(added) for rx in allowlist_regexes):
+                    suppressed_secrets += 1
+                    matched_regex = True
+                    continue
+                candidates.append(f"Secret pattern ({label}) in {current_file} (diff line {line_no})")
+                matched_regex = True
+
+        if not matched_regex:
+            for assign_match in CREDENTIAL_ASSIGN_RE.finditer(added):
+                secret_val = assign_match.group(1)
+                if (
+                    len(secret_val) >= MIN_ENTROPY_LEN
+                    and not is_false_positive_secret(secret_val, added)
+                    and shannon_entropy(secret_val) >= MIN_ENTROPY_THRESHOLD
+                ):
+                    if any(rx.search(secret_val) or rx.search(added) for rx in allowlist_regexes):
+                        suppressed_secrets += 1
+                        continue
+                    candidates.append(
+                        f"High-entropy credential assignment in {current_file} (diff line {line_no})"
+                    )
+
+        if candidates:
+            if inline_allowlisted or file_allowlisted:
+                suppressed_secrets += len(candidates)
+            else:
+                secrets_found.extend(candidates)
 
         for label, pattern in ALWAYS_DEBUG_PATTERNS:
             if pattern.search(added):
@@ -490,14 +560,26 @@ def evaluate_pre_ship(
             except subprocess.TimeoutExpired:
                 secrets_found.append(f"Verification command timed out after {v_timeout}s: {v_cmd}")
 
+    if suppressed_secrets > 0:
+        notes.append(
+            f"[INFO] {suppressed_secrets} secret finding(s) suppressed via allowlist/inline marker."
+        )
+
     ok = not secrets_found and not (strict and warnings_found)
     summary_parts = list(notes)
     if ok:
         summary_parts.append(
             f"OK: Pre-ship check passed ({len(secrets_found)} issue(s), {len(warnings_found)} warning(s))."
         )
-    summary = "\n".join(summary_parts) if ok else ""
-    return CheckResult("pre_ship", ok, summary, errors=secrets_found, warnings=warnings_found)
+    summary = "\n".join(summary_parts) if ok else "\n".join(notes)
+    return CheckResult(
+        "pre_ship",
+        ok,
+        summary,
+        errors=secrets_found,
+        warnings=warnings_found,
+        suppressed_secrets=suppressed_secrets,
+    )
 
 
 def derive_ship_next_action(results: list[CheckResult]) -> str:
@@ -529,22 +611,35 @@ def derive_ship_next_action(results: list[CheckResult]) -> str:
 def emit_results(results: list[CheckResult], output_format: str) -> int:
     """Emit text or JSON output and return 0 if all checks passed, else 1."""
     overall_ok = all(r.ok for r in results)
+    exit_code = 0 if overall_ok else 1
     next_action = derive_ship_next_action(results)
+    total_suppressed = sum(r.suppressed_secrets for r in results)
 
     if output_format == "json":
         payload = {
             "skill": "specra-ship",
             "status": "pass" if overall_ok else "fail",
+            "exit_code": exit_code,
             "next_action": next_action,
+            "suppressed_secrets": total_suppressed,
             "checks": {
-                r.name: {"ok": r.ok, "errors": r.errors, "warnings": r.warnings}
+                r.name: {
+                    "ok": r.ok,
+                    "errors": r.errors,
+                    "warnings": r.warnings,
+                    **(
+                        {"suppressed_secrets": r.suppressed_secrets}
+                        if r.name == "pre_ship"
+                        else {}
+                    ),
+                }
                 for r in results
             },
             "errors": [err for r in results for err in r.errors],
             "warnings": [warn for r in results for warn in r.warnings],
         }
         print(json.dumps(payload, indent=2))
-        return 0 if overall_ok else 1
+        return exit_code
 
     for r in results:
         for warn in r.warnings:
@@ -552,13 +647,13 @@ def emit_results(results: list[CheckResult], output_format: str) -> int:
         for err in r.errors:
             prefix = "" if err.startswith("  -") else "ERROR: "
             print(f"{prefix}{err}", file=sys.stderr)
-        if r.ok and r.summary:
+        if r.summary:
             print(r.summary)
 
     if not overall_ok:
         print(f"Next Action: {next_action}", file=sys.stderr)
 
-    return 0 if overall_ok else 1
+    return exit_code
 
 
 def install_git_hook() -> int:
@@ -627,11 +722,12 @@ def uninstall_git_hook() -> int:
 
 def run_cleanup(dry_run: bool) -> int:
     """Remove completed Specra workflow artifacts without touching source files."""
+    base = get_git_root() or Path(".")
     candidates = [
-        Path("PLAN.md"),
-        Path("HANDOFF.md"),
-        Path(".specra") / "PLAN.md",
-        Path(".specra") / "HANDOFF.md",
+        base / "PLAN.md",
+        base / "HANDOFF.md",
+        base / ".specra" / "PLAN.md",
+        base / ".specra" / "HANDOFF.md",
     ]
     removed: list[str] = []
     for item in candidates:
@@ -640,7 +736,7 @@ def run_cleanup(dry_run: bool) -> int:
                 item.unlink()
             removed.append(str(item))
 
-    for d in (Path(".specra/debug/archive"), Path(".specra/debug"), Path(".specra")):
+    for d in (base / ".specra/debug/archive", base / ".specra/debug", base / ".specra"):
         if d.is_dir() and not any(d.iterdir()):
             if not dry_run:
                 d.rmdir()
@@ -653,7 +749,8 @@ def run_cleanup(dry_run: bool) -> int:
 
 def run_init(force: bool, install_hook: bool) -> int:
     """Bootstrap .specra/config.json, ensure .specra/ is gitignored, and optionally install hook."""
-    specra_dir = Path(".specra")
+    base = get_git_root() or Path(".")
+    specra_dir = base / ".specra"
     specra_dir.mkdir(parents=True, exist_ok=True)
     cfg_path = specra_dir / "config.json"
 
@@ -661,15 +758,15 @@ def run_init(force: bool, install_hook: bool) -> int:
         print(f"OK: Existing config preserved at '{cfg_path}' (pass --force to overwrite).")
     else:
         cfg = dict(DEFAULT_CONFIG)
-        cfg["verify_cmd"] = detect_verify_cmd()
+        cfg["verify_cmd"] = detect_verify_cmd(base)
         cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
         print(f"OK: Wrote Specra config to '{cfg_path}' (verify_cmd={cfg['verify_cmd']!r}).")
 
-    gitignore = Path(".gitignore")
+    gitignore = base / ".gitignore"
     if gitignore.is_file():
-        lines = gitignore.read_text(encoding="utf-8").splitlines()
+        existing = gitignore.read_text(encoding="utf-8", errors="replace")
+        lines = existing.splitlines()
         if ".specra/" not in [ln.strip() for ln in lines]:
-            existing = gitignore.read_text(encoding="utf-8")
             sep = "" if not existing or existing.endswith("\n") else "\n"
             gitignore.write_text(f"{existing}{sep}.specra/\n", encoding="utf-8")
     else:

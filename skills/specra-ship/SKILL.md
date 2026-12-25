@@ -1,6 +1,6 @@
 ---
 name: specra-ship
-description: Use when implementing features, fixing bugs, refactoring, or modifying code across one or more files; do not use for pure conceptual Q&A, read-only code explanations, or formatting-only questions.
+description: Use when implementing features, fixing bugs, refactoring, or modifying repository files where planning, scope checks, secret scanning, or verification gates apply; do not use for pure conceptual Q&A, read-only explanations, or trivial single-line typo/formatting edits.
 ---
 
 # Specra-Ship
@@ -59,17 +59,17 @@ Run both deterministic gates (or `--all` for a unified plan + scope + pre-ship p
 ```bash
 python <skill_dir>/scripts/audit_workflow.py --scope-check --plan PLAN.md
 python <skill_dir>/scripts/audit_workflow.py --pre-ship
-# Or run all three gates together (supports --format json for CI/hooks):
-python <skill_dir>/scripts/audit_workflow.py --all --plan PLAN.md --format json
+# Or run all three gates together (supports --json for CI/hooks; --format json kept as alias):
+python <skill_dir>/scripts/audit_workflow.py --all --plan PLAN.md --json
 ```
 
 Optional flags when appropriate:
-- `--init` (`--force`, `--install-git-hook`): Bootstraps `.specra/config.json` with auto-detected `verify_cmd`, `protected_paths`, and `max_deleted_lines`, and ensures `.specra/` is in `.gitignore`.
+- `--init` (`--force`, `--install-git-hook`): Bootstraps `.specra/config.json` with auto-detected `verify_cmd`, `protected_paths`, `secret_allowlist_paths`, `secret_allowlist_patterns`, and `max_deleted_lines`, and ensures `.specra/` is in `.gitignore`.
 - `--allow-tests`: Permits newly added test files during `--scope-check` even if omitted from `Target Files` (which also supports globs like `src/auth/*.py` and directory prefixes like `tests/`).
 - `--strict`: Causes `--pre-ship` to exit `1` on any debug warning (`TODO`, `FIXME`, `XXX`, `HACK`, `debugger`, or production `print(` / `console.log(`).
 - `--verify-cmd "<cmd>"` / `--skip-verify-cmd`: Runs your test/linter command (or `verify_cmd` from `.specra/config.json`) during `--pre-ship`/`--all`.
 - `--allow-protected` / `--allow-blast-radius`: Explicit bypasses when intentionally modifying protected paths or exceeding `max_deleted_lines`.
-- `--format json` / `--json`: Emits structured `{"skill", "status", "next_action", "checks", "errors", "warnings"}` JSON output. Non-zero exits also print `Next Action:` hints in text mode.
+- `--json` (alias `--format json`): Emits structured `{"skill", "status", "exit_code", "next_action", "suppressed_secrets", "checks", "errors", "warnings"}` JSON output. Non-zero exits also print `Next Action:` hints in text mode.
 - `--install-git-hook` / `--uninstall-git-hook`: Idempotently installs or removes a cross-platform `pre-commit` hook running `--pre-ship`.
 - `--cleanup` (with `--dry-run`): Safely removes completed `PLAN.md` / `HANDOFF.md` artifacts (root or `.specra/`) without touching source files.
 - `.specra/**` internal artifacts are automatically excluded from scope drift, and `--plan` resolves `./PLAN.md` or `.specra/PLAN.md` when omitted.
@@ -92,4 +92,4 @@ Optional flags when appropriate:
 | "This change is small enough to skip tests." | Only <20-line single-file trivial edits skip `PLAN.md`; tests and `--pre-ship` still run. |
 | "I already visually checked the diff." | Visual inspection is not a gate. Execute `--scope-check` and `--pre-ship`. |
 | "I'll clean up debug logs later." | Remove debug markers before concluding; never ship them to the user. |
-| "The script failed only because of a test fixture." | Add `audit: allow-secret` explicitly on the fixture line and re-run to verify exit `0`. |
+| "The script failed only because of a test fixture." | Add `# specra:ignore-secret` (or `audit: allow-secret`) on the fixture line, or configure `secret_allowlist_paths`, and re-run to verify exit `0`. |

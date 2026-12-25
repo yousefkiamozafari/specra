@@ -1,70 +1,306 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 180" width="900" height="180" role="img" aria-label="Specra — Deterministic Guardrails for AI Coding Agents">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-label="Specra v1.8.0 — Deterministic Guardrails for AI Coding Agents">
   <style><![CDATA[
-    .sans { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
-    @keyframes scan {
-      0%   { transform: translateX(-60px); opacity: 0; }
-      10%  { opacity: 0.9; }
-      90%  { opacity: 0.9; }
-      100% { transform: translateX(920px); opacity: 0; }
+    .sans { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+
+    @keyframes streamFast {
+      from { stroke-dashoffset: 180; }
+      to   { stroke-dashoffset: 0; }
     }
-    @keyframes pulseDot {
-      0%, 100% { opacity: 0.55; }
+    @keyframes streamMed {
+      from { stroke-dashoffset: 220; }
+      to   { stroke-dashoffset: 0; }
+    }
+    @keyframes livePulse {
+      0%, 100% { opacity: 0.55; transform: scale(0.95); }
+      50%      { opacity: 1;    transform: scale(1.22); }
+    }
+    @keyframes haloPulse {
+      0%, 100% { opacity: 0.22; transform: scale(0.92); }
+      50%      { opacity: 0.68; transform: scale(1.28); }
+    }
+    @keyframes scanSweepY {
+      0%   { transform: translateY(-20px); opacity: 0; }
+      20%  { opacity: 0.9; }
+      80%  { opacity: 0.9; }
+      100% { transform: translateY(24px); opacity: 0; }
+    }
+    @keyframes packetRun1 {
+      0%   { transform: translate(0px, 0px); opacity: 0; }
+      12%  { opacity: 1; }
+      82%  { opacity: 1; }
+      100% { transform: translate(232px, -58px); opacity: 0; }
+    }
+    @keyframes packetRun2 {
+      0%   { transform: translate(0px, 0px); opacity: 0; }
+      12%  { opacity: 1; }
+      84%  { opacity: 1; }
+      100% { transform: translate(232px, 0px); opacity: 0; }
+    }
+    @keyframes packetRun3 {
+      0%   { transform: translate(0px, 0px); opacity: 0; }
+      12%  { opacity: 1; }
+      82%  { opacity: 1; }
+      100% { transform: translate(232px, 58px); opacity: 0; }
+    }
+    @keyframes ambientDrift {
+      0%   { transform: translateX(-220px); opacity: 0; }
+      20%  { opacity: 0.7; }
+      80%  { opacity: 0.7; }
+      100% { transform: translateX(1260px); opacity: 0; }
+    }
+    @keyframes badgeGlow {
+      0%, 100% { opacity: 0.65; }
       50%      { opacity: 1; }
     }
-    .scanner { animation: scan 6s ease-in-out infinite; }
-    .dot1 { animation: pulseDot 6s ease-in-out infinite 1.2s; }
-    .dot2 { animation: pulseDot 6s ease-in-out infinite 2.0s; }
-    .dot3 { animation: pulseDot 6s ease-in-out infinite 2.8s; }
+
+    .live-dot { transform-box: fill-box; transform-origin: center; animation: livePulse 2.4s ease-in-out infinite; }
+    .stream-1 { stroke-dasharray: 22 68; animation: streamFast 2.2s linear infinite; }
+    .stream-2 { stroke-dasharray: 18 70; animation: streamMed 2.6s linear infinite 0.4s; }
+    .stream-3 { stroke-dasharray: 20 68; animation: streamFast 2.4s linear infinite 0.8s; }
+    .out-stream { stroke-dasharray: 14 26; animation: streamFast 1.6s linear infinite; }
+    .halo-ship    { transform-box: fill-box; transform-origin: center; animation: haloPulse 2.8s ease-in-out infinite; }
+    .halo-debug   { transform-box: fill-box; transform-origin: center; animation: haloPulse 2.8s ease-in-out infinite 0.9s; }
+    .halo-handoff { transform-box: fill-box; transform-origin: center; animation: haloPulse 2.8s ease-in-out infinite 1.8s; }
+    .ship-scan { transform-box: fill-box; transform-origin: center; animation: scanSweepY 2.4s ease-in-out infinite; }
+    .pkt-1 { animation: packetRun1 2.4s linear infinite; }
+    .pkt-2 { animation: packetRun2 2.4s linear infinite 0.8s; }
+    .pkt-3 { animation: packetRun3 2.4s linear infinite 1.6s; }
+    .sweep { animation: ambientDrift 8s ease-in-out infinite; }
+    .out-badge { animation: badgeGlow 2.4s ease-in-out infinite; }
+
     @media (prefers-reduced-motion: reduce) {
-      .scanner { animation: none; opacity: 0; }
-      .dot1, .dot2, .dot3 { animation: none; opacity: 1; }
+      .live-dot, .stream-1, .stream-2, .stream-3, .out-stream,
+      .halo-ship, .halo-debug, .halo-handoff, .ship-scan,
+      .pkt-1, .pkt-2, .pkt-3, .sweep, .out-badge {
+        animation: none;
+      }
+      .live-dot, .out-badge { opacity: 1; }
+      .halo-ship, .halo-debug, .halo-handoff { opacity: 0.35; }
+      .ship-scan, .pkt-1, .pkt-2, .pkt-3, .sweep { opacity: 0; }
+      .stream-1, .stream-2, .stream-3, .out-stream { stroke-dasharray: none; opacity: 0.55; }
     }
   ]]></style>
 
   <defs>
-    <clipPath id="cardClip">
-      <rect x="0.5" y="0.5" width="899" height="179" rx="12" />
+    <clipPath id="heroClip">
+      <rect x="0.5" y="0.5" width="1199" height="399" rx="16" />
     </clipPath>
-    <linearGradient id="scanGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0" />
-      <stop offset="50%" stop-color="#38BDF8" stop-opacity="0.22" />
-      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0" />
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090D16" />
+      <stop offset="55%" stop-color="#0B1120" />
+      <stop offset="100%" stop-color="#0F172A" />
     </linearGradient>
-    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
-      <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#161A22" stroke-width="1" />
+    <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.2" cy="1.2" r="1" fill="#334155" opacity="0.28" />
     </pattern>
+    <radialGradient id="glowBlue" cx="68%" cy="28%" r="42%">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#090D16" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glowAmber" cx="76%" cy="54%" r="32%">
+      <stop offset="0%" stop-color="#F59E0B" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#090D16" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glowCyan" cx="80%" cy="80%" r="36%">
+      <stop offset="0%" stop-color="#06B6D4" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#090D16" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="wordmarkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="55%" stop-color="#E2E8F0" />
+      <stop offset="100%" stop-color="#94A3B8" />
+    </linearGradient>
+    <linearGradient id="glassPlate" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E293B" stop-opacity="0.48" />
+      <stop offset="100%" stop-color="#0F172A" stop-opacity="0.18" />
+    </linearGradient>
+    <linearGradient id="topEdge" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0" />
+      <stop offset="50%" stop-color="#93C5FD" stop-opacity="0.5" />
+      <stop offset="100%" stop-color="#06B6D4" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="sweepGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3B82F6" stop-opacity="0" />
+      <stop offset="50%" stop-color="#60A5FA" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#3B82F6" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="shipTrack" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#3B82F6" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+    <linearGradient id="handoffTrack" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8B5CF6" />
+      <stop offset="100%" stop-color="#06B6D4" />
+    </linearGradient>
+    <filter id="softGlow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <filter id="nodeGlow" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
   </defs>
 
-  <g clip-path="url(#cardClip)">
-    <rect width="900" height="180" fill="#0B0D12" />
-    <rect width="900" height="180" fill="url(#grid)" />
-    <rect class="scanner" x="0" y="0" width="48" height="180" fill="url(#scanGrad)" />
+  <g clip-path="url(#heroClip)">
+    <!-- Obsidian Canvas + Atmospheric Glows -->
+    <rect width="1200" height="400" fill="url(#bgGrad)" />
+    <rect width="1200" height="400" fill="url(#dotGrid)" />
+    <rect width="1200" height="400" fill="url(#glowBlue)" />
+    <rect width="1200" height="400" fill="url(#glowAmber)" />
+    <rect width="1200" height="400" fill="url(#glowCyan)" />
+    <rect class="sweep" x="0" y="0" width="220" height="400" fill="url(#sweepGrad)" />
+    <line x1="80" y1="1" x2="1120" y2="1" stroke="url(#topEdge)" stroke-width="1.5" />
 
-    <!-- Left: Wordmark & Subtitle -->
-    <text x="40" y="72" class="sans" font-size="38" font-weight="800" letter-spacing="4" fill="#F8FAFC">SPECRA</text>
-    <text x="40" y="102" class="sans" font-size="16" font-weight="500" fill="#94A3B8">Deterministic Guardrails for AI Coding Agents</text>
-    <rect x="40" y="122" width="286" height="24" rx="6" fill="#131720" stroke="#222630" stroke-width="1" />
-    <text x="52" y="138" class="mono" font-size="11.5" fill="#CBD5E1">Zero-Dependency Python 3 · Vendor-Neutral</text>
+    <!-- Subtle Blueprint Arcs on Right -->
+    <g opacity="0.22" stroke="#334155" fill="none" stroke-width="1">
+      <line x1="560" y1="200" x2="1170" y2="200" stroke-dasharray="4 6" />
+      <line x1="860" y1="30" x2="860" y2="370" stroke-dasharray="4 6" />
+      <path d="M 600 84 L 1140 84 M 600 316 L 1140 316" stroke-dasharray="2 8" />
+    </g>
 
-    <!-- Right: 3 Module Status Pills -->
-    <g transform="translate(650, 32)">
-      <rect x="0" y="0" width="210" height="32" rx="8" fill="#131720" stroke="#222630" stroke-width="1" />
-      <circle class="dot1" cx="18" cy="16" r="4.5" fill="#34D399" />
-      <text x="32" y="20.5" class="sans" font-size="13" font-weight="600" fill="#E2E8F0">Specra-Ship</text>
-      <text x="196" y="20" text-anchor="end" class="mono" font-size="10.5" fill="#34D399">GATE</text>
+    <!-- ================================================================ -->
+    <!-- LEFT HALF: Brand Identity & Value Proposition                    -->
+    <!-- ================================================================ -->
+    <g transform="translate(58, 62)">
+      <!-- Live Version Status Pill -->
+      <rect x="0" y="0" width="286" height="28" rx="14" fill="#0F172A" fill-opacity="0.9" stroke="#1E293B" stroke-width="1" />
+      <circle class="live-dot" cx="16" cy="14" r="3.8" fill="#10B981" />
+      <text x="29" y="18.2" class="mono" font-size="11.5" font-weight="600" fill="#CBD5E1" letter-spacing="0.2">v1.8.0 · MIT · Zero Dependencies</text>
 
-      <rect x="0" y="42" width="210" height="32" rx="8" fill="#131720" stroke="#222630" stroke-width="1" />
-      <circle class="dot2" cx="18" cy="58" r="4.5" fill="#38BDF8" />
-      <text x="32" y="62.5" class="sans" font-size="13" font-weight="600" fill="#E2E8F0">Specra-Handoff</text>
-      <text x="196" y="62" text-anchor="end" class="mono" font-size="10.5" fill="#38BDF8">STATE</text>
+      <!-- Bold Geometric Wordmark -->
+      <text x="-2" y="106" class="sans" font-size="76" font-weight="800" letter-spacing="-2.4" fill="url(#wordmarkGrad)">Specra</text>
+      <!-- Geometric Accent Bars Next to Wordmark -->
+      <g transform="translate(274, 58)">
+        <rect x="0" y="0" width="44" height="5" rx="2.5" fill="#3B82F6" />
+        <rect x="0" y="12" width="30" height="5" rx="2.5" fill="#F59E0B" />
+        <rect x="0" y="24" width="38" height="5" rx="2.5" fill="#06B6D4" />
+      </g>
 
-      <rect x="0" y="84" width="210" height="32" rx="8" fill="#131720" stroke="#222630" stroke-width="1" />
-      <circle class="dot3" cx="18" cy="100" r="4.5" fill="#FBBF24" />
-      <text x="32" y="104.5" class="sans" font-size="13" font-weight="600" fill="#E2E8F0">Specra-Debug</text>
-      <text x="196" y="104" text-anchor="end" class="mono" font-size="10.5" fill="#FBBF24">TRACE</text>
+      <!-- Tagline -->
+      <text x="2" y="146" class="sans" font-size="22" font-weight="600" fill="#E2E8F0">Deterministic Guardrails for AI Coding Agents</text>
+      <text x="2" y="176" class="sans" font-size="15.5" fill="#94A3B8">Real exit codes. Proof-of-fix debugging. Seamless context sync.</text>
+
+      <!-- Semantic Skill Chips -->
+      <g transform="translate(0, 206)">
+        <rect x="0" y="0" width="136" height="34" rx="10" fill="#0B1730" stroke="#3B82F6" stroke-opacity="0.7" stroke-width="1" />
+        <circle cx="16" cy="17" r="4" fill="#3B82F6" />
+        <text x="28" y="21.5" class="mono" font-size="12" font-weight="600" fill="#BFDBFE">specra-ship</text>
+
+        <rect x="148" y="0" width="144" height="34" rx="10" fill="#23180A" stroke="#F59E0B" stroke-opacity="0.7" stroke-width="1" />
+        <circle cx="164" cy="17" r="4" fill="#F59E0B" />
+        <text x="176" y="21.5" class="mono" font-size="12" font-weight="600" fill="#FDE68A">specra-debug</text>
+
+        <rect x="304" y="0" width="156" height="34" rx="10" fill="#131830" stroke="#8B5CF6" stroke-opacity="0.75" stroke-width="1" />
+        <circle cx="320" cy="17" r="4" fill="#06B6D4" />
+        <text x="332" y="21.5" class="mono" font-size="12" font-weight="600" fill="#CFFAFE">specra-handoff</text>
+      </g>
+
+      <!-- Runtimes -->
+      <text x="2" y="274" class="mono" font-size="11.5" fill="#64748B">Claude Code · Codex CLI · Cursor · OpenCode · Antigravity</text>
+    </g>
+
+    <!-- ================================================================ -->
+    <!-- RIGHT HALF: Isometric Layered Guardrail Shield & 3 Checkpoints   -->
+    <!-- ================================================================ -->
+    <g transform="translate(565, 22)">
+      <!-- Layered Isometric Translucent Glass Shield Plates -->
+      <polygon points="84,48 536,48 564,178 536,308 84,308 56,178" fill="url(#glassPlate)" stroke="#1E293B" stroke-width="1" opacity="0.55" />
+      <polygon points="104,64 516,64 540,178 516,292 104,292 80,178" fill="#0B1220" fill-opacity="0.52" stroke="#334155" stroke-width="1" opacity="0.75" />
+      <line x1="126" y1="64" x2="494" y2="64" stroke="url(#topEdge)" stroke-width="1.5" />
+
+      <!-- Source Node: AI Agent Input (Left) -->
+      <g transform="translate(26, 178)">
+        <rect x="-12" y="-36" width="66" height="72" rx="12" fill="#0F172A" stroke="#334155" stroke-width="1.2" />
+        <rect x="0" y="-22" width="42" height="5" rx="2.5" fill="#60A5FA" opacity="0.8" />
+        <rect x="0" y="-11" width="32" height="5" rx="2.5" fill="#94A3B8" opacity="0.55" />
+        <rect x="0" y="0" width="38" height="5" rx="2.5" fill="#FBBF24" opacity="0.7" />
+        <rect x="0" y="11" width="26" height="5" rx="2.5" fill="#22D3EE" opacity="0.75" />
+        <text x="21" y="54" text-anchor="middle" class="mono" font-size="10" font-weight="600" fill="#64748B">AGENT</text>
+      </g>
+
+      <!-- Three Converging Guardrail Tracks (Base + Animated Laser Stream) -->
+      <!-- Track 1: SHIP (Cobalt -> Emerald) -->
+      <path d="M 80 178 C 148 178, 176 112, 312 112" fill="none" stroke="#1E3A8A" stroke-width="2.5" opacity="0.6" />
+      <path d="M 80 178 C 148 178, 176 112, 312 112" fill="none" stroke="url(#shipTrack)" stroke-width="2.5" stroke-linecap="round" class="stream-1" />
+      <path d="M 312 112 C 392 112, 416 178, 466 178" fill="none" stroke="#10B981" stroke-width="2" opacity="0.55" />
+      <path d="M 312 112 C 392 112, 416 178, 466 178" fill="none" stroke="#34D399" stroke-width="2.5" stroke-linecap="round" class="out-stream" />
+
+      <!-- Track 2: DEBUG (Amber) -->
+      <path d="M 80 178 L 312 178" fill="none" stroke="#78350F" stroke-width="2.5" opacity="0.65" />
+      <path d="M 80 178 L 312 178" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" class="stream-2" />
+      <path d="M 312 178 L 466 178" fill="none" stroke="#10B981" stroke-width="2" opacity="0.5" />
+      <path d="M 312 178 L 466 178" fill="none" stroke="#34D399" stroke-width="2.5" stroke-linecap="round" class="out-stream" />
+
+      <!-- Track 3: HANDOFF (Violet -> Cyan) -->
+      <path d="M 80 178 C 148 178, 176 244, 312 244" fill="none" stroke="#4C1D95" stroke-width="2.5" opacity="0.65" />
+      <path d="M 80 178 C 148 178, 176 244, 312 244" fill="none" stroke="url(#handoffTrack)" stroke-width="2.5" stroke-linecap="round" class="stream-3" />
+      <path d="M 312 244 C 392 244, 416 178, 466 178" fill="none" stroke="#06B6D4" stroke-width="2" opacity="0.55" />
+      <path d="M 312 244 C 392 244, 416 178, 466 178" fill="none" stroke="#22D3EE" stroke-width="2.5" stroke-linecap="round" class="out-stream" />
+
+      <!-- Glowing Streaming Data Packets -->
+      <circle class="pkt-1" cx="80" cy="178" r="4.5" fill="#60A5FA" filter="url(#softGlow)" />
+      <circle class="pkt-2" cx="80" cy="178" r="4.5" fill="#FBBF24" filter="url(#softGlow)" />
+      <circle class="pkt-3" cx="80" cy="178" r="4.5" fill="#22D3EE" filter="url(#softGlow)" />
+
+      <!-- Checkpoint 1: SHIP (Shield / Gate + Emerald Scan Sweep) -->
+      <g transform="translate(312, 112)">
+        <rect x="-86" y="-26" width="172" height="52" rx="14" fill="#0A1A26" fill-opacity="0.92" stroke="#10B981" stroke-opacity="0.65" stroke-width="1.2" />
+        <g transform="translate(-52, 0)">
+          <circle class="halo-ship" cx="0" cy="0" r="19" fill="#10B981" opacity="0.28" filter="url(#nodeGlow)" />
+          <path d="M 0 -15 L 13 -9 L 13 2 C 13 10 7 15 0 18 C -7 15 -13 10 -13 2 L -13 -9 Z" fill="#06221C" stroke="#34D399" stroke-width="1.8" stroke-linejoin="round" />
+          <line class="ship-scan" x1="-11" y1="0" x2="11" y2="0" stroke="#6EE7B7" stroke-width="1.6" />
+          <path d="M -5 1 L -1.5 4.5 L 5.5 -3" fill="none" stroke="#34D399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="-20" y="-3" class="mono" font-size="12.5" font-weight="700" fill="#ECFDF5">SHIP</text>
+        <text x="-20" y="13" class="mono" font-size="10.2" fill="#6EE7B7">gate &amp; secret</text>
+      </g>
+
+      <!-- Checkpoint 2: DEBUG (Breaker / Pulse) -->
+      <g transform="translate(312, 178)">
+        <rect x="-86" y="-26" width="172" height="52" rx="14" fill="#1E160A" fill-opacity="0.92" stroke="#F59E0B" stroke-opacity="0.7" stroke-width="1.2" />
+        <g transform="translate(-52, 0)">
+          <circle class="halo-debug" cx="0" cy="0" r="19" fill="#F59E0B" opacity="0.28" filter="url(#nodeGlow)" />
+          <polygon points="0,-16 14,-8 14,8 0,16 -14,8 -14,-8" fill="#2A1B08" stroke="#FBBF24" stroke-width="1.8" stroke-linejoin="round" />
+          <path d="M 2 -8 L -5 1 L 0.5 1 L -2 8 L 5 -1 L -0.5 -1 Z" fill="#FBBF24" />
+        </g>
+        <text x="-20" y="-3" class="mono" font-size="12.5" font-weight="700" fill="#FFFBEB">DEBUG</text>
+        <text x="-20" y="13" class="mono" font-size="10.2" fill="#FCD34D">2-fail breaker</text>
+      </g>
+
+      <!-- Checkpoint 3: HANDOFF (Bridge / Sync) -->
+      <g transform="translate(312, 244)">
+        <rect x="-86" y="-26" width="172" height="52" rx="14" fill="#0F182E" fill-opacity="0.92" stroke="#06B6D4" stroke-opacity="0.7" stroke-width="1.2" />
+        <g transform="translate(-52, 0)">
+          <circle class="halo-handoff" cx="0" cy="0" r="19" fill="#06B6D4" opacity="0.28" filter="url(#nodeGlow)" />
+          <circle cx="-7" cy="0" r="5.5" fill="#1E1B4B" stroke="#A78BFA" stroke-width="1.8" />
+          <circle cx="7" cy="0" r="5.5" fill="#083344" stroke="#22D3EE" stroke-width="1.8" />
+          <path d="M -3 -8 Q 0 -12 3 -8 M -3 8 Q 0 12 3 8" fill="none" stroke="#67E8F9" stroke-width="1.6" stroke-linecap="round" />
+        </g>
+        <text x="-20" y="-3" class="mono" font-size="12.5" font-weight="700" fill="#ECFEFF">HANDOFF</text>
+        <text x="-20" y="13" class="mono" font-size="10.2" fill="#67E8F9">context bridge</text>
+      </g>
+
+      <!-- Converged Output Beacon: VERIFIED (exit 0) -->
+      <g transform="translate(500, 178)">
+        <circle class="halo-ship" cx="0" cy="0" r="30" fill="#10B981" opacity="0.22" filter="url(#nodeGlow)" />
+        <circle cx="0" cy="0" r="24" fill="#06221C" stroke="#10B981" stroke-width="2" />
+        <path class="out-badge" d="M -8 0.5 L -2.5 6 L 8.5 -5.5" fill="none" stroke="#6EE7B7" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+        <text x="0" y="42" text-anchor="middle" class="mono" font-size="10.5" font-weight="700" fill="#34D399">VERIFIED</text>
+        <text x="0" y="56" text-anchor="middle" class="mono" font-size="9.5" fill="#64748B">exit 0</text>
+      </g>
+
+      <!-- Subtle Panel Footer Telemetry -->
+      <text x="310" y="346" text-anchor="middle" class="mono" font-size="11" fill="#64748B">python3 stdlib only  ·  local offline execution  ·  --json native</text>
     </g>
   </g>
 
-  <rect x="0.5" y="0.5" width="899" height="179" rx="12" fill="none" stroke="#222630" stroke-width="1" />
+  <rect x="0.5" y="0.5" width="1199" height="399" rx="16" fill="none" stroke="#1E293B" stroke-width="1.2" />
 </svg>

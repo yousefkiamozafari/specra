@@ -39,15 +39,23 @@ ATTEMPT_HYP_RE = re.compile(r"\*\*Hypothesis:\*\*\s*([^|]+)")
 
 
 def run_git(args: list[str]) -> subprocess.CompletedProcess[str]:
-    """Run a git command with UTF-8 safe decoding."""
+    """Run a git command with unquoted UTF-8 paths and safe decoding."""
     return subprocess.run(
-        ["git", *args],
+        ["git", "-c", "core.quotepath=false", *args],
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
         check=False,
     )
+
+
+def get_git_root() -> Path | None:
+    """Return the Git repository root directory, or None outside a git repo."""
+    res = run_git(["rev-parse", "--show-toplevel"])
+    if res.returncode != 0 or not res.stdout.strip():
+        return None
+    return Path(res.stdout.strip())
 
 
 def estimate_tokens(text: str) -> int:
@@ -79,7 +87,12 @@ def format_categorized_status(
         if len(line) < 4:
             continue
         x, y = line[0], line[1]
-        path = line[3:].strip()
+        raw_path = line[3:].strip()
+        if " -> " in raw_path:
+            raw_path = raw_path.split(" -> ", 1)[1].strip()
+        if len(raw_path) >= 2 and raw_path[0] == '"' and raw_path[-1] == '"':
+            raw_path = raw_path[1:-1]
+        path = raw_path
         if not include_noise and is_noise_file(path):
             if path not in omitted_noise:
                 omitted_noise.append(path)
@@ -116,8 +129,16 @@ def extract_plan_progress(plan_path: Path | None) -> tuple[str, str]:
         target = plan_path
     elif Path("PLAN.md").is_file():
         target = Path("PLAN.md")
-    else:
+    elif (Path(".specra") / "PLAN.md").is_file():
         target = Path(".specra") / "PLAN.md"
+    else:
+        root = get_git_root()
+        if root is not None and (root / "PLAN.md").is_file():
+            target = root / "PLAN.md"
+        elif root is not None:
+            target = root / ".specra" / "PLAN.md"
+        else:
+            target = Path(".specra") / "PLAN.md"
 
     if not target.is_file():
         return "No PLAN.md found in workspace.", "None"
@@ -142,7 +163,8 @@ def extract_plan_progress(plan_path: Path | None) -> tuple[str, str]:
 
 def extract_active_debug_sessions() -> tuple[str, list[dict[str, str]]]:
     """Scan .specra/debug/*.md (ignoring archive/) and summarize active debug logs."""
-    debug_dir = Path(".specra") / "debug"
+    base = get_git_root() or Path(".")
+    debug_dir = base / ".specra" / "debug"
     if not debug_dir.is_dir():
         return "None", []
 
@@ -188,7 +210,8 @@ def extract_active_debug_sessions() -> tuple[str, list[dict[str, str]]]:
 
 def extract_config_summary() -> str:
     """Summarize .specra/config.json guardrails if present."""
-    cfg_path = Path(".specra") / "config.json"
+    base = get_git_root() or Path(".")
+    cfg_path = base / ".specra" / "config.json"
     if not cfg_path.is_file():
         return "No .specra/config.json found."
     try:

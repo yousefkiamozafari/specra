@@ -1,6 +1,6 @@
 ---
 name: specra-debug
-description: Use when encountering bugs, failing tests, stack traces, non-zero exits, or unexpected runtime behavior; do not use for greenfield feature design or pure conceptual Q&A.
+description: Use when encountering bugs, failing tests, stack traces, non-zero exits, or unexpected runtime behavior requiring root-cause diagnosis; do not use for greenfield feature design, pure conceptual Q&A, or trivial one-line typo fixes.
 ---
 
 # Specra-Debug
