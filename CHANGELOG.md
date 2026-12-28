@@ -3,6 +3,14 @@
 All notable changes to **Specra** are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.9.0] - 2026-12-28
+
+### Added
+- **`specra-prove` Skill:** Deterministic, offline, zero-dependency verification-proof and quality-honesty guardrail (`skills/specra-prove/scripts/prove.py`) featuring side-effect-free working-tree fingerprinting inside `<git_dir>/specra-prove/latest.json`, multi-label proof receipts (`run`, `status`, `clean`, `init`, `audit`), silent-green zero-test detection, dual-tier parsing (`python-ast` + `lexical-heuristic`), all 6 rule families (`test_tampering`, `error_swallowing`, `suppression_added`, `unwired_code`, `proof_freshness`, `waiver_audit`), anti-abuse waivers, and an offline real-Git `unittest` suite.
+
+### Changed
+- **4-Skill Documentation & Animated Visual Parity:** Updated root `README.md` (overview, manual install list, agent-prompt table, "Which Skill When?" matrix, `specra-prove` quick start, real captured `prove.py audit --json` sample, CLI & `.specra/prove.json` reference, and threat model) and extended `assets/specra-hero.svg`, `assets/specra-workflow.svg` (4-pillar architecture), and `assets/specra-live-demo.svg` (4-scene 28s terminal demo) to full 4-skill parity (`v1.9.0`).
+
 ## [1.8.0] - 2026-12-25
 
 ### Added

@@ -18,8 +18,8 @@ Specra is designed to be auditable, minimal, and safe to run inside production r
 
 | Version | Supported |
 | --- | --- |
-| `1.8.x` | Yes |
-| `< 1.8.0` | Upgrade to latest release |
+| `1.9.x` | Yes |
+| `< 1.9.0` | Upgrade to latest release |
 
 ## Reporting a Vulnerability
 
